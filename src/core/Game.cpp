@@ -2155,25 +2155,46 @@ void Game::inputInventory(int key)
     if (!player_)
         return;
     const int bagSize = static_cast<int>(player_->getInventory().items().size());
-    const int total = bagSize;
+    const int equippedCount =
+        (player_->getEquippedWeapon() ? 1 : 0) +
+        (player_->getEquippedArmor()  ? 1 : 0);
+    const int total = bagSize + equippedCount;
+
+    auto clampSelection = [&]() {
+        int newBag = static_cast<int>(player_->getInventory().items().size());
+        int newEq  = (player_->getEquippedWeapon() ? 1 : 0) +
+                     (player_->getEquippedArmor()  ? 1 : 0);
+        int newTotal = newBag + newEq;
+        if (newTotal <= 0) inventorySelection_ = 0;
+        else if (inventorySelection_ >= newTotal) inventorySelection_ = newTotal - 1;
+        else if (inventorySelection_ < 0) inventorySelection_ = 0;
+    };
+
     switch (key)
     {
     case 'w':
     case 's':
-        navV(key, inventorySelection_, total);
+        if (total > 0) navV(key, inventorySelection_, total);
         break;
     case 'e':
     case 'E':
     case '\n':
     {
-        int bagIdx = inventorySelection_;
-        if (bagIdx >= 0 && bagIdx < bagSize)
+        if (inventorySelection_ >= 0 && inventorySelection_ < bagSize)
         {
-            player_->equipItem(bagIdx);
+            player_->equipItem(inventorySelection_);
             Sfx::play(SfxId::Equip);
-            int newSize = static_cast<int>(player_->getInventory().items().size());
-            if (inventorySelection_ >= newSize)
-                inventorySelection_ = std::max(0, newSize - 1);
+            clampSelection();
+        }
+        else if (inventorySelection_ >= bagSize && inventorySelection_ < total)
+        {
+            int eqIdx = inventorySelection_ - bagSize;
+            if (player_->getEquippedWeapon() && eqIdx == 0)
+                player_->unequipWeapon();
+            else
+                player_->unequipArmor();
+            Sfx::play(SfxId::Equip);
+            clampSelection();
         }
         break;
     }

@@ -12,6 +12,7 @@
 #include <cmath>
 #include <stdexcept>
 #include <cstdio>
+#include <unordered_map>
 
 // ─── colores TUI ─────────────────────────────────────────────────────────────
 static constexpr Color COL_WHITE   = WHITE;
@@ -1381,10 +1382,170 @@ void Renderer::drawCombat(TerminalScreen& scr, const CombatSystem& combat,
     }
 }
 
+// ─── Visor de objetos ─────────────────────────────────────────────────────────
+
+// Categoría visual de un objeto de equipo (arma/armadura). Determina qué arte
+// se muestra en el visor: assets/art/items/item_<categoría>.xp
+static const char* itemCategory(const std::string& name) {
+    struct Entry { const char* name; const char* cat; };
+    static const Entry kMap[] = {
+        // ─── Armas ───
+        {"Espada Corta", "sword"}, {"Estoque", "sword"}, {"Espada", "sword"},
+        {"Mandoble", "sword"}, {"Filo del Equilibrio", "sword"},
+        {"Espada Eterna", "sword"}, {"Espada del Creador", "sword"},
+        {"Daga Temporal", "dagger"},
+        {"Hacha de Mano", "axe"}, {"Hacha del Verdugo", "axe"},
+        {"Maza de Hierro", "blunt"}, {"Martillo de Guerra", "blunt"},
+        {"Quebrantamontes", "blunt"},
+        {"Lanza", "spear"}, {"Lanza Celestial", "spear"},
+        {"Varita de Roble", "wand"}, {"Varita de Saúco", "wand"},
+        {"Bastón de Fresno", "staff"}, {"Báculo de Cristal", "staff"},
+        {"Báculo de Rayos", "staff"}, {"Báculo del Archimago", "staff"},
+        {"Báculo de Estrellas", "staff"}, {"Lengua de Dragón", "staff"},
+        {"Orbe de Cuarzo", "orb"},
+        {"Grimorio Oscuro", "grimoire"}, {"Grimorio Demoníaco", "grimoire"},
+        {"Honda de Cuero", "sling"},
+        {"Ballesta de Mano", "crossbow"}, {"Ballesta", "crossbow"},
+        {"Arco Corto", "bow"}, {"Arco de Caza", "bow"}, {"Arco Largo", "bow"},
+        {"Arco Élfico", "bow"}, {"Arco Encantado", "bow"},
+        {"Arco Celestial", "bow"}, {"Susurro del Bosque", "bow"},
+        {"Guadaña del Juicio", "scythe"},
+        {"Cetro Estelar", "scepter"},
+        // ─── Armaduras ───
+        {"Gambesón", "leather"}, {"Brigantina", "leather"},
+        {"Cuero Reforzado", "leather"}, {"Jubón de Cazador", "leather"},
+        {"Armadura de Cuero", "leather"}, {"Cuero de Wyvern", "leather"},
+        {"Cota de Malla", "mail"},
+        {"Escudo de Roble", "shield"},
+        {"Armadura de Placas", "plate"}, {"Placas Templarias", "plate"},
+        {"Égida del Rey Caído", "plate"}, {"Armadura Eterna", "plate"},
+        {"Armadura Divina", "plate"},
+        {"Túnica Arcana", "robe"}, {"Capa de Aprendiz", "robe"},
+        {"Manto Místico", "robe"}, {"Toga de la Academia", "robe"},
+        {"Manto de Seda Lunar", "robe"}, {"Vestiduras del Oráculo", "robe"},
+        {"Manto del Primer Hechicero", "robe"}, {"Capa de Explorador", "robe"},
+        {"Manto del Guardabosques", "robe"}, {"Manto del Equilibrio", "robe"},
+        {"Túnica Estelar", "robe"},
+    };
+    for (const auto& e : kMap)
+        if (name == e.name) return e.cat;
+
+    // Fallback por palabras clave, para objetos que se añadan en el futuro.
+    auto has = [&](const char* s) { return name.find(s) != std::string::npos; };
+    if (has("Ballesta"))                                 return "crossbow";
+    if (has("Arco") || has("Susurro"))                   return "bow";
+    if (has("Báculo") || has("Bastón"))                  return "staff";
+    if (has("Varita"))                                   return "wand";
+    if (has("Grimorio"))                                 return "grimoire";
+    if (has("Orbe"))                                     return "orb";
+    if (has("Daga"))                                     return "dagger";
+    if (has("Hacha"))                                    return "axe";
+    if (has("Maza") || has("Martillo"))                  return "blunt";
+    if (has("Lanza"))                                    return "spear";
+    if (has("Guadaña"))                                  return "scythe";
+    if (has("Cetro"))                                    return "scepter";
+    if (has("Honda"))                                    return "sling";
+    if (has("Espada") || has("Filo") || has("Mandoble")) return "sword";
+    if (has("Escudo"))                                   return "shield";
+    if (has("Cota"))                                     return "mail";
+    if (has("Cuero") || has("Jubón") || has("Gambesón") || has("Brigantina"))
+                                                         return "leather";
+    if (has("Placas") || has("Armadura"))                return "plate";
+    if (has("Túnica") || has("Manto") || has("Capa") || has("Toga") ||
+        has("Vestiduras"))                               return "robe";
+    return nullptr;
+}
+
+// Archivo de arte para el visor. Los overrides permiten dar arte único a objetos
+// concretos (legendarios, jefes…) sin tocar el resto de la lógica.
+static const char* itemArtFile(const Item& item) {
+    struct Override { const char* name; const char* file; };
+    static const Override kOverrides[] = {
+        {nullptr, nullptr},
+    };
+    for (int i = 0; kOverrides[i].name; i++)
+        if (item.name == kOverrides[i].name) return kOverrides[i].file;
+
+    const char* cat = itemCategory(item.name);
+    if (!cat) return nullptr;
+    static std::string path;
+    path  = "items/item_";
+    path += cat;
+    path += ".xp";
+
+    // Solo se muestra arte si el archivo existe; si no, el visor va solo con texto.
+    static std::unordered_map<std::string, bool> exists;
+    auto it = exists.find(path);
+    if (it == exists.end()) {
+        std::ifstream f(assetsDir() + "art/" + path, std::ios::binary);
+        it = exists.emplace(path, static_cast<bool>(f)).first;
+    }
+    return it->second ? path.c_str() : nullptr;
+}
+
+// Tinte suave por rareza: no reemplaza el color del arte, lo matiza.
+static Color tierTint(int tier) {
+    switch (tier) {
+        case 2:  return Color{180, 205, 255, 255};
+        case 3:  return Color{235, 190, 255, 255};
+        case 4:  return Color{255, 225, 175, 255};
+        default: return WHITE;
+    }
+}
+
+void Renderer::drawItemViewer(TerminalScreen& scr, const Item& item,
+                              int col, int row, int w, int h, bool equipped) {
+    if (w < 12 || h < 8) return;
+    Color tc = colorForTier(item.tier);
+    drawBorder(scr, col, row, w, h, tc);
+
+    int innerW = w - 2;
+    const std::string title = equipped ? " EQUIPADO " : " VISOR ";
+    scr.putStr(col + 1 + std::max(0, (innerW - (int)title.size()) / 2),
+               row, title, tc, COL_BLACK, CELL_BOLD);
+
+    int r = row + 1;
+    const int bottom = row + h - 1;
+
+    const char* art = itemArtFile(item);
+    static constexpr int kArtW = 20;
+    static constexpr int kArtH = 10;
+    if (art && r + kArtH <= bottom) {
+        int ax = col + 1 + std::max(0, (innerW - kArtW) / 2);
+        drawPortrait(scr, ax, r, art, 1.0f, tierTint(item.tier));
+        r += kArtH;
+    }
+    r++;
+
+    if (r < bottom)
+        drawCentered(scr, r++, col + 1, innerW, item.name, tc, CELL_BOLD);
+    if (r < bottom) {
+        std::string sub = std::string(tierName(item.tier)) + " · "
+                        + (item.type == ItemType::Weapon ? "Arma" : "Armadura");
+        drawCentered(scr, r++, col + 1, innerW, sub, COL_GRAY, CELL_DIM);
+    }
+    if (r < bottom) {
+        for (const auto& line : wrapText(item.description, innerW - 2)) {
+            if (r >= bottom) break;
+            scr.putStr(col + 2, r++, line, COL_GRAY);
+        }
+    }
+
+    std::string bonus = "+" + std::to_string(item.statBonus)
+                      + (item.type == ItemType::Weapon ? " ATK" : " DEF")
+                      + "   $" + std::to_string(item.value);
+    int by = bottom - 1;
+    if (by > r)
+        drawCentered(scr, by, col + 1, innerW, bonus, COL_YELLOW);
+}
+
 // ─── drawInventory ────────────────────────────────────────────────────────────
 
 void Renderer::drawInventory(TerminalScreen& scr, const Player& player, int selection) {
     const auto& items = player.getInventory().items();
+    const int bagSize = static_cast<int>(items.size());
+    const Item* eqWeapon = player.getEquippedWeapon() ? &*player.getEquippedWeapon() : nullptr;
+    const Item* eqArmor  = player.getEquippedArmor()  ? &*player.getEquippedArmor()  : nullptr;
     auto itemLine = [&](const Item& item, Color& ic) {
         std::string tag; ic = COL_WHITE;
         if (item.type == ItemType::Weapon) {
@@ -1420,7 +1581,7 @@ void Renderer::drawInventory(TerminalScreen& scr, const Player& player, int sele
         "  $" + std::to_string(player.getCoins()) +
         "  Slots:" + std::to_string(player.getInventory().usedSlots()) +
         "/" + std::to_string(player.getInventory().totalSlots());
-    const std::string helpLine = "[W/S ▲▼] Navegar  [E] Equipar  [U] Usar  [ESC] Cerrar";
+    const std::string helpLine = "[W/S ▲▼] Navegar  [E] Equipar/Quitar  [U] Usar  [ESC] Cerrar";
 
     // Ancho según la línea más larga; mínimo 60 para que la ventana no salte
     // de tamaño con cada objeto que entra o sale
@@ -1429,17 +1590,26 @@ void Renderer::drawInventory(TerminalScreen& scr, const Player& player, int sele
         Color unused;
         contentW = std::max(contentW, utf8Len(itemLine(item, unused)));
     }
+    if (eqWeapon) {
+        Color unused;
+        contentW = std::max(contentW, utf8Len(itemLine(*eqWeapon, unused)));
+    }
+    if (eqArmor) {
+        Color unused;
+        contentW = std::max(contentW, utf8Len(itemLine(*eqArmor, unused)));
+    }
     int cx = scr.cols() / 2;
     int w  = std::clamp(contentW + 4, std::min(60, scr.cols()), scr.cols());
     int sc2 = cx - w / 2, r = 2;
 
-    // Retrato del jugador a la izquierda del panel (si hay espacio)
+    // Panel izquierdo del jugador (si hay espacio)
+    int px = 1, py = 2;
+    int bw = sc2 - 2;
+    static constexpr int kMiniH = 10;
+    int bh = kMiniH + 1 + 7 + 1 + 2 + 2;
+
     if (sc2 >= 26) {
-        int px = 1, py = 2;
-        int bw = sc2 - 2;
         const char* miniPf = portraitForClass(player.getClass());
-        static constexpr int kMiniH = 10;
-        int bh = kMiniH + 1 + 7 + 1 + 2 + 2;
 
         drawBorder(scr, px, py, bw, bh);
         if (miniPf) {
@@ -1531,18 +1701,55 @@ void Renderer::drawInventory(TerminalScreen& scr, const Player& player, int sele
         equipLine("Armad: ", player.getEquippedArmor());
     }
 
+    // Visor del objeto seleccionado: mochila o equipo
+    const Item* viewerItem = nullptr;
+    bool viewerEquipped = false;
+    if (selection >= 0 && selection < bagSize) {
+        const Item& sel = items[selection];
+        if (sel.type == ItemType::Weapon || sel.type == ItemType::Armor)
+            viewerItem = &sel;
+    } else if (selection >= bagSize) {
+        int eqIdx = selection - bagSize;
+        if (eqWeapon && eqIdx == 0) {
+            viewerItem = eqWeapon;
+            viewerEquipped = true;
+        } else if (eqArmor && eqIdx == (eqWeapon ? 1 : 0)) {
+            viewerItem = eqArmor;
+            viewerEquipped = true;
+        }
+    }
+    if (sc2 >= 26 && viewerItem) {
+        int vy = py + bh + 1;
+        int vh = (scr.rows() - 2) - vy + 1;
+        if (vh >= 14)
+            drawItemViewer(scr, *viewerItem, px, vy, bw, vh, viewerEquipped);
+    }
+
     drawBorder(scr, sc2, 1, w, scr.rows() - 2);
 
     scr.putStr(sc2 + 2, r++, "=== MOCHILA ===", COL_CYAN, COL_BLACK, CELL_BOLD);
     if (items.empty()) {
         scr.putStr(sc2 + 2, r++, "(vacia)", COL_GRAY, COL_BLACK, CELL_DIM);
     } else {
-        for (int i = 0; i < static_cast<int>(items.size()); i++) {
+        for (int i = 0; i < bagSize; i++) {
             Color ic;
             std::string line = itemLine(items[i], ic);
             uint8_t f = (selection == i) ? CELL_INVERTED : 0;
             scr.putStr(sc2 + 2, r++, line, ic, COL_BLACK, f);
         }
+    }
+    if (eqWeapon || eqArmor) {
+        scr.putStr(sc2 + 2, r++, "=== EQUIPADO ===", COL_CYAN, COL_BLACK, CELL_BOLD);
+        int eqIdx = 0;
+        auto equipRow = [&](const Item& it) {
+            Color ic;
+            std::string line = itemLine(it, ic);
+            uint8_t f = (selection == bagSize + eqIdx) ? CELL_INVERTED : 0;
+            scr.putStr(sc2 + 2, r++, line, ic, COL_BLACK, f);
+            eqIdx++;
+        };
+        if (eqWeapon) equipRow(*eqWeapon);
+        if (eqArmor)  equipRow(*eqArmor);
     }
     for (int x = 0; x < w - 2; x++)
         scr.put(sc2 + 1 + x, r, 0x2550, COL_WHITE);

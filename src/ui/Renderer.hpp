@@ -108,5 +108,8 @@ private:
     static void  drawPortrait(TerminalScreen& scr, int col, int row,
                                const char* filename, float scale = 1.0f,
                                Color tint = WHITE, bool useGlyphs = false);
+    static void  drawItemViewer(TerminalScreen& scr, const Item& item,
+                                int col, int row, int w, int h,
+                                bool equipped = false);
     static const char* className(const Player& p);
 };
