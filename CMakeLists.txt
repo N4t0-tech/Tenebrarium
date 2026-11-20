@@ -21,6 +21,7 @@ set(CMAKE_WARN_DEPRECATION ON)
 find_package(ZLIB REQUIRED)
 
 file(GLOB_RECURSE SOURCES "src/*.cpp")
+list(FILTER SOURCES EXCLUDE REGEX "(^|/)main\\.cpp$")
 
 execute_process(
     COMMAND git describe --tags --always --dirty
@@ -49,11 +50,28 @@ configure_file(
     @ONLY
 )
 
+add_library(game_core OBJECT ${SOURCES})
+target_include_directories(game_core PUBLIC
+    src
+    ${CMAKE_BINARY_DIR}/generated
+)
+target_link_libraries(game_core PUBLIC
+    raylib
+    ZLIB::ZLIB
+)
+target_compile_options(game_core PRIVATE -Wall -Wextra)
+
 if(WIN32)
-    add_executable(tenebrarium WIN32 ${SOURCES} ${CMAKE_BINARY_DIR}/generated/win_resources.rc)
+    add_executable(tenebrarium WIN32 src/main.cpp ${CMAKE_BINARY_DIR}/generated/win_resources.rc)
 else()
-    add_executable(tenebrarium ${SOURCES})
+    add_executable(tenebrarium src/main.cpp)
 endif()
+target_link_libraries(tenebrarium PRIVATE game_core)
+target_compile_options(tenebrarium PRIVATE -Wall -Wextra)
+
+add_executable(stats tools/stats.cpp)
+target_link_libraries(stats PRIVATE game_core)
+target_compile_options(stats PRIVATE -Wall -Wextra)
 
 add_custom_target(game_version
     COMMAND ${CMAKE_COMMAND}
@@ -63,26 +81,18 @@ add_custom_target(game_version
     BYPRODUCTS ${CMAKE_BINARY_DIR}/generated/Version.hpp
     COMMENT "Generando versión desde git"
 )
-add_dependencies(tenebrarium game_version)
-
-target_include_directories(tenebrarium PRIVATE
-    src
-    ${CMAKE_BINARY_DIR}/generated
-)
-
-target_link_libraries(tenebrarium PRIVATE
-    raylib
-    ZLIB::ZLIB
-)
-
-target_compile_options(tenebrarium PRIVATE -Wall -Wextra)
+add_dependencies(game_core game_version)
 
 # Symlink assets/ dentro del directorio de build para poder ejecutar desde ahí
-add_custom_command(TARGET tenebrarium POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E remove -f ${CMAKE_BINARY_DIR}/assets
-    COMMAND ${CMAKE_COMMAND} -E create_symlink
-        ${CMAKE_SOURCE_DIR}/assets
-        ${CMAKE_BINARY_DIR}/assets
-    COMMENT "Enlazando assets al directorio de build"
-)
+function(link_assets target)
+    add_custom_command(TARGET ${target} POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E remove -f ${CMAKE_BINARY_DIR}/assets
+        COMMAND ${CMAKE_COMMAND} -E create_symlink
+            ${CMAKE_SOURCE_DIR}/assets
+            ${CMAKE_BINARY_DIR}/assets
+        COMMENT "Enlazando assets al directorio de build"
+    )
+endfunction()
+link_assets(tenebrarium)
+link_assets(stats)
 

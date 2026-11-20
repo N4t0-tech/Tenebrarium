@@ -102,9 +102,10 @@ El loop principal corre en el hilo principal (Raylib requiere single-thread). La
 
 ### Dificultad
 
-- 20 pisos. Stats enemigos escalan: `base * (1 + 0.15 * (piso-1))`
+- 20 pisos. Stats enemigos escalan: `base * (1 + 0.09 * (piso-1)) * (1 + 0.10 * (incursión-1))`
 - Pisos 1-2: Fácil, 3-4: Normal, 5-6: Difícil, 7+: Peligroso
-- Jefes cada 5 pisos (5, 10, 15, 20) con stats ×2.5
+- Jefes fijos cada 5 pisos (P5 Rey Goblin, P10 Vampiro Anciano, P15 Gran Orco, P20 Archidemonio) con HP ×4, ATK ×1.8, DEF ×1.2
+- Todo daño, incluido el enemigo, usa `CombatSystem::mitigate()` = `max(1, raw*25%, raw − DEF)`
 
 ## Cómo contribuir
 

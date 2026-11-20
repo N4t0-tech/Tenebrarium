@@ -11,45 +11,58 @@ static int rngInt(std::mt19937& rng, int lo, int hi) {
 
 // ─── Enemy tables ─────────────────────────────────────────────────────────────
 
-EnemyType DungeonPopulator::pickEnemyType(int floor, std::mt19937& rng)
+std::vector<std::pair<EnemyType, int>> DungeonPopulator::spawnWeights(int floor)
 {
-    bool spiderAvail  = (floor >= 2);
-    bool zombieAvail  = (floor >= 2);
-    bool vampireAvail = (floor >= 4);
-    bool shadowAvail  = (floor >= 4);
-    bool demonAvail   = (floor >= 6);
     int sliW = std::max(0, 20 - (floor - 1) * 3);
     int gobW = std::max(5, 55 - (floor - 1) * 8);
     int skeW = 15;
-    int orcW = std::min(30, (floor - 1) * 5);
-    int spiW = spiderAvail  ? std::min(30, (floor - 2) * 7) : 0;
-    int vapW = vampireAvail ? std::min(20, (floor - 4) * 5) : 0;
-    int zomW = zombieAvail  ? std::min(25, (floor - 2) * 6) : 0;
-    int shaW = shadowAvail  ? std::min(20, (floor - 4) * 5) : 0;
-    int demW = demonAvail   ? std::min(20, (floor - 6) * 5) : 0;
-    int total = sliW + gobW + skeW + orcW + spiW + vapW + zomW + shaW + demW;
+    int orcW = std::min(22, (floor - 1) * 4);
+    int spiW = floor >= 2 ? std::min(30, (floor - 2) * 7) : 0;
+    int vapW = floor >= 4 ? std::min(20, (floor - 4) * 5) : 0;
+    int zomW = floor >= 2 ? std::min(25, (floor - 2) * 6) : 0;
+    int shaW = floor >= 3 ? std::min(25, (floor - 3) * 5) : 0;
+    int demW = floor >= 5 ? std::min(25, (floor - 5) * 5) : 0;
+    return {
+        {EnemyType::Goblin,   gobW},
+        {EnemyType::Skeleton, skeW},
+        {EnemyType::Orc,      orcW},
+        {EnemyType::Spider,   spiW},
+        {EnemyType::Vampire,  vapW},
+        {EnemyType::Zombie,   zomW},
+        {EnemyType::Demon,    demW},
+        {EnemyType::Shadow,   shaW},
+        {EnemyType::Mimic,    0},
+        {EnemyType::Slime,    sliW},
+    };
+}
+
+EnemyType DungeonPopulator::pickEnemyType(int floor, std::mt19937& rng)
+{
+    auto weights = spawnWeights(floor);
+    int total = 0;
+    for (const auto& w : weights) total += w.second;
     int r = rngInt(rng, 0, total - 1);
-    if (r < sliW) return EnemyType::Slime;
-    r -= sliW;
-    if (r < gobW) return EnemyType::Goblin;
-    r -= gobW;
-    if (r < skeW) return EnemyType::Skeleton;
-    r -= skeW;
-    if (r < orcW) return EnemyType::Orc;
-    r -= orcW;
-    if (r < spiW) return EnemyType::Spider;
-    r -= spiW;
-    if (r < vapW) return EnemyType::Vampire;
-    r -= vapW;
-    if (r < zomW) return EnemyType::Zombie;
-    r -= zomW;
-    if (r < shaW) return EnemyType::Shadow;
+    for (const auto& [type, weight] : weights) {
+        if (r < weight) return type;
+        r -= weight;
+    }
     return EnemyType::Demon;
 }
 
 float DungeonPopulator::difficultyFactor(int depth, int incursions)
 {
     return (1.0f + (depth - 1) * 0.09f) * (1.0f + (incursions - 1) * 0.10f);
+}
+
+EnemyType DungeonPopulator::bossTypeForFloor(int depth)
+{
+    switch (depth) {
+    case 5:  return EnemyType::Goblin;
+    case 10: return EnemyType::Vampire;
+    case 15: return EnemyType::Orc;
+    case 20: return EnemyType::Demon;
+    default: return EnemyType::Goblin;
+    }
 }
 
 std::unique_ptr<Enemy> DungeonPopulator::makeEnemy(EnemyType t, int depth, int incursions, bool isBoss)
@@ -83,9 +96,9 @@ std::unique_ptr<Enemy> DungeonPopulator::makeEnemy(EnemyType t, int depth, int i
         name = "???";      hp = 10;      atk = 5;      def = 1;      xp = 5;       pa = 1; break;
     }
     if (isBoss) {
-        hp  = static_cast<int>(hp  * 2.5f);
-        atk = static_cast<int>(atk * 2.5f);
-        def = static_cast<int>(def * 2.5f);
+        hp  = static_cast<int>(hp  * kBossHpMult);
+        atk = static_cast<int>(atk * kBossAtkMult);
+        def = static_cast<int>(def * kBossDefMult);
         switch (t) {
         case EnemyType::Goblin:   name = "Rey Goblin";      break;
         case EnemyType::Skeleton: name = "Señor Liche";     break;
@@ -126,29 +139,22 @@ int DungeonPopulator::xpForEnemy(EnemyType t, int depth, int incursions)
 
 // ─── Item tables ──────────────────────────────────────────────────────────────
 
-namespace {
-
-struct GearEntry {
-    PlayerClass cls;
-    Item        item;
-};
-
 // Precio de referencia por tier: Común 25–40, Raro 60–90, Épico 140–200, Legendario 350+.
-const std::vector<GearEntry>& gearTable()
+const std::vector<GearEntry>& DungeonPopulator::allGear()
 {
     using PC = PlayerClass;
     static const std::vector<GearEntry> t = {
         // ─── Guerrero: armas ───
-        {PC::Warrior, {"Espada Corta",        "Un filo confiable.",                ItemType::Weapon, 30, 1,  3, 1, 1}},
-        {PC::Warrior, {"Estoque",             "Rápido y preciso.",                 ItemType::Weapon, 30, 1,  3, 1, 1}},
-        {PC::Warrior, {"Maza de Hierro",      "Abolla yelmos y huesos.",           ItemType::Weapon, 40, 1,  4, 1, 1}},
-        {PC::Warrior, {"Hacha de Mano",       "Golpea con fuerza.",                ItemType::Weapon, 60, 1,  5, 1, 2}},
-        {PC::Warrior, {"Espada",              "Equilibrada y versátil.",           ItemType::Weapon, 70, 1,  6, 1, 2}},
-        {PC::Warrior, {"Martillo de Guerra",  "Cada golpe retumba.",               ItemType::Weapon, 90, 2,  7, 1, 2}},
-        {PC::Warrior, {"Lanza",               "Mantiene la distancia.",            ItemType::Weapon, 150, 2, 9, 1, 3}},
-        {PC::Warrior, {"Mandoble",            "Lenta pero letal.",                 ItemType::Weapon, 170, 2, 10, 1, 3}},
-        {PC::Warrior, {"Hacha del Verdugo",   "Nunca necesitó un segundo tajo.",   ItemType::Weapon, 200, 2, 11, 1, 3}},
-        {PC::Warrior, {"Quebrantamontes",     "Martillo de los reyes enanos.",     ItemType::Weapon, 380, 2, 15, 1, 4}},
+        {PC::Warrior, {"Espada Corta",        "Acero honesto de guardia baja: no presume, pero nunca falla al primer tajo.", ItemType::Weapon, 30, 1,  3, 1, 1}},
+        {PC::Warrior, {"Estoque",             "Hoja estrecha y flexible; premia el golpe rápido antes que la fuerza bruta.", ItemType::Weapon, 30, 1,  3, 1, 1}},
+        {PC::Warrior, {"Maza de Hierro",      "Cabeza de hierro sin adornos: diseñada para hundir yelmos, no para lucir.", ItemType::Weapon, 40, 1,  4, 1, 1}},
+        {PC::Warrior, {"Hacha de Mano",       "Un filo pesado que castiga al enemigo que se atreve a acercarse.", ItemType::Weapon, 60, 1,  5, 1, 2}},
+        {PC::Warrior, {"Espada",              "La hoja equilibrada que toda guardia aprende a usar: sirve para todo y no decepciona.", ItemType::Weapon, 70, 1,  6, 1, 2}},
+        {PC::Warrior, {"Martillo de Guerra",  "Mango corto y golpes largos; cada impacto deja el suelo temblando.", ItemType::Weapon, 90, 2,  7, 1, 2}},
+        {PC::Warrior, {"Lanza",               "Mantiene al enemigo a distancia y convierte la paciencia en ventaja.", ItemType::Weapon, 150, 2, 9, 1, 3}},
+        {PC::Warrior, {"Mandoble",            "Dos manos, un filo enorme y la lentitud de quien no necesita prisa.", ItemType::Weapon, 170, 2, 10, 1, 3}},
+        {PC::Warrior, {"Hacha del Verdugo",   "Tan pesada que el verdugo apoyaba el hombro antes de cada sentencia.", ItemType::Weapon, 200, 2, 11, 1, 3}},
+        {PC::Warrior, {"Quebrantamontes",     "Forjada por reyes enanos para partir rocas; los cráneos son solo un detalle.", ItemType::Weapon, 380, 2, 15, 1, 4}},
         // ─── Guerrero: armaduras ───
         {PC::Warrior, {"Gambesón",            "Tela acolchada, mejor que nada.",   ItemType::Armor, 25, 1,  2, 1, 1}},
         {PC::Warrior, {"Cota de Malla",       "Protección media.",                 ItemType::Armor, 40, 1,  3, 1, 1}},
@@ -158,16 +164,16 @@ const std::vector<GearEntry>& gearTable()
         {PC::Warrior, {"Placas Templarias",   "Bendecidas en el último altar.",    ItemType::Armor, 195, 2, 8, 1, 3}},
         {PC::Warrior, {"Égida del Rey Caído", "Su dueño murió de viejo.",          ItemType::Armor, 400, 2, 11, 1, 4}},
         // ─── Mago: armas ───
-        {PC::Mage,    {"Varita de Roble",     "Canaliza magia.",                   ItemType::Weapon, 25, 1,  2, 1, 1}},
-        {PC::Mage,    {"Varita de Saúco",     "Madera antigua y potente.",         ItemType::Weapon, 35, 1,  3, 1, 1}},
-        {PC::Mage,    {"Bastón de Fresno",    "Firme como su dueño.",              ItemType::Weapon, 35, 1,  3, 1, 1}},
-        {PC::Mage,    {"Báculo de Cristal",   "Poder arcano.",                     ItemType::Weapon, 60, 1,  5, 1, 2}},
-        {PC::Mage,    {"Báculo de Rayos",     "Conduce electricidad.",             ItemType::Weapon, 80, 1,  6, 1, 2}},
-        {PC::Mage,    {"Orbe de Cuarzo",      "Vibra con cada conjuro.",           ItemType::Weapon, 80, 1,  6, 1, 2}},
-        {PC::Mage,    {"Grimorio Oscuro",     "Magia devastadora.",                ItemType::Weapon, 150, 2, 9, 1, 3}},
-        {PC::Mage,    {"Grimorio Demoníaco",  "Conocimiento prohibido.",           ItemType::Weapon, 175, 2, 10, 1, 3}},
-        {PC::Mage,    {"Báculo del Archimago","Tres siglos de hechizos grabados.", ItemType::Weapon, 200, 2, 11, 1, 3}},
-        {PC::Mage,    {"Lengua de Dragón",    "Aún guarda el fuego de la bestia.", ItemType::Weapon, 380, 2, 14, 1, 4}},
+        {PC::Mage,    {"Varita de Roble",     "Roble aún flexible que conduce el primer hechizo sin quemar la mano.", ItemType::Weapon, 25, 1,  2, 1, 1}},
+        {PC::Mage,    {"Varita de Saúco",     "Madera vetusta que guarda siglos de encantamientos en su veta.", ItemType::Weapon, 35, 1,  3, 1, 1}},
+        {PC::Mage,    {"Bastón de Fresno",    "Fresno recto y firme: en él se apoyan el peso del viaje y la voluntad del mago.", ItemType::Weapon, 35, 1,  3, 1, 1}},
+        {PC::Mage,    {"Báculo de Cristal",   "Cristal tallado que amplifica la voluntad y la devuelve en destellos.", ItemType::Weapon, 60, 1,  5, 1, 2}},
+        {PC::Mage,    {"Báculo de Rayos",     "Metal y cuarzo que atraen la tormenta incluso cuando el cielo está despejado.", ItemType::Weapon, 80, 1,  6, 1, 2}},
+        {PC::Mage,    {"Orbe de Cuarzo",      "Cuarzo que vibra antes del conjuro; algunos juran que responde a su nombre.", ItemType::Weapon, 80, 1,  6, 1, 2}},
+        {PC::Mage,    {"Grimorio Oscuro",     "Sus páginas absorben tinta y secretos; leerlo en voz alta se siente como un error.", ItemType::Weapon, 150, 2, 9, 1, 3}},
+        {PC::Mage,    {"Grimorio Demoníaco",  "Cuero que no proviene de ningún animal conocido y sabe a ceniza al tacto.", ItemType::Weapon, 175, 2, 10, 1, 3}},
+        {PC::Mage,    {"Báculo del Archimago","Tres siglos de hechizos grabados en la madera: pesa más en memoria que en kilos.", ItemType::Weapon, 200, 2, 11, 1, 3}},
+        {PC::Mage,    {"Lengua de Dragón",    "El hueso conserva el calor de la bestia y todavía huele levemente a azufre.", ItemType::Weapon, 380, 2, 14, 1, 4}},
         // ─── Mago: armaduras ───
         {PC::Mage,    {"Túnica Arcana",       "Ligera y mágica.",                  ItemType::Armor, 25, 1,  1, 1, 1}},
         {PC::Mage,    {"Capa de Aprendiz",    "Huele a tinta y velas.",            ItemType::Armor, 30, 1,  2, 1, 1}},
@@ -177,16 +183,16 @@ const std::vector<GearEntry>& gearTable()
         {PC::Mage,    {"Vestiduras del Oráculo","Ven el golpe antes que tú.",      ItemType::Armor, 180, 1, 7, 1, 3}},
         {PC::Mage,    {"Manto del Primer Hechicero","Tejido antes que las torres.",ItemType::Armor, 380, 1, 9, 1, 4}},
         // ─── Arquera: armas ───
-        {PC::Ranger,  {"Honda de Cuero",      "Piedras y paciencia.",              ItemType::Weapon, 25, 1,  2, 1, 1}},
-        {PC::Ranger,  {"Arco Corto",          "Rápido y preciso.",                 ItemType::Weapon, 30, 1,  3, 1, 1}},
-        {PC::Ranger,  {"Arco de Caza",        "Para presas que corren.",           ItemType::Weapon, 40, 1,  4, 1, 1}},
-        {PC::Ranger,  {"Arco Largo",          "Mayor alcance.",                    ItemType::Weapon, 60, 1,  5, 1, 2}},
-        {PC::Ranger,  {"Arco Élfico",         "Tallado en madera élfica.",         ItemType::Weapon, 75, 1,  6, 1, 2}},
-        {PC::Ranger,  {"Ballesta de Mano",    "Pequeña y traicionera.",            ItemType::Weapon, 90, 1,  7, 1, 2}},
-        {PC::Ranger,  {"Ballesta",            "Poderosa y lenta.",                 ItemType::Weapon, 150, 2, 9, 1, 3}},
-        {PC::Ranger,  {"Arco Encantado",      "Flechas mágicas.",                  ItemType::Weapon, 170, 2, 10, 1, 3}},
-        {PC::Ranger,  {"Arco Celestial",      "Bendecido por los dioses.",         ItemType::Weapon, 200, 2, 11, 1, 3}},
-        {PC::Ranger,  {"Susurro del Bosque",  "Nadie oye la flecha que lo mata.",  ItemType::Weapon, 380, 2, 15, 1, 4}},
+        {PC::Ranger,  {"Honda de Cuero",      "Cuero mascado y una bolsa de piedras: barata, silenciosa y letal si sabes esperar.", ItemType::Weapon, 25, 1,  2, 1, 1}},
+        {PC::Ranger,  {"Arco Corto",          "Se arma en un instante y se olvida en la espalda: ideal para no perder el compás.", ItemType::Weapon, 30, 1,  3, 1, 1}},
+        {PC::Ranger,  {"Arco de Caza",        "Diseñado para presas que no se detienen: flexible, discreto y sin estridencias.", ItemType::Weapon, 40, 1,  4, 1, 1}},
+        {PC::Ranger,  {"Arco Largo",          "Más madera, más recorrido, más alcance: pide espacio y tiempo para desplegarse.", ItemType::Weapon, 60, 1,  5, 1, 2}},
+        {PC::Ranger,  {"Arco Élfico",         "Tallado en una sola pieza de madera élfica; la cuerda parece casi invisible.", ItemType::Weapon, 75, 1,  6, 1, 2}},
+        {PC::Ranger,  {"Ballesta de Mano",    "Pequeña, oculta y traicionera: apunta por ti y no hace ruido al soltar.", ItemType::Weapon, 90, 1,  7, 1, 2}},
+        {PC::Ranger,  {"Ballesta",            "Mecanismo cerrado que concentra toda la fuerza en un disparo, aunque tarde en cargar.", ItemType::Weapon, 150, 2, 9, 1, 3}},
+        {PC::Ranger,  {"Arco Encantado",      "La madera zumba con runas menores; las flechas parecen encontrar su propio camino.", ItemType::Weapon, 170, 2, 10, 1, 3}},
+        {PC::Ranger,  {"Arco Celestial",      "Bendecido en un altar alto: sus flechas dejan una estela que se apaga despacio.", ItemType::Weapon, 200, 2, 11, 1, 3}},
+        {PC::Ranger,  {"Susurro del Bosque",  "Niebla, hojas y una vibración apenas audible: la flecha llega antes que el sonido.", ItemType::Weapon, 380, 2, 15, 1, 4}},
         // ─── Arquera: armaduras ───
         {PC::Ranger,  {"Cuero Reforzado",     "Ágil y resistente.",                ItemType::Armor, 30, 1,  2, 1, 1}},
         {PC::Ranger,  {"Jubón de Cazador",    "Manchado de mil cacerías.",         ItemType::Armor, 30, 1,  2, 1, 1}},
@@ -195,17 +201,17 @@ const std::vector<GearEntry>& gearTable()
         {PC::Ranger,  {"Cuero de Wyvern",     "Las garras resbalan.",              ItemType::Armor, 180, 1, 7, 1, 3}},
         {PC::Ranger,  {"Manto del Guardabosques","El bosque cuida de los suyos.",  ItemType::Armor, 390, 1, 10, 1, 4}},
         // ─── Halley ───
-        {PC::Halley,  {"Filo del Equilibrio", "Cortes justos y precisos.",         ItemType::Weapon, 65, 1,  5, 1, 2}},
-        {PC::Halley,  {"Daga Temporal",       "Ataja en el momento exacto.",       ItemType::Weapon, 80, 1,  6, 1, 2}},
-        {PC::Halley,  {"Espada Eterna",       "El tiempo no la desgasta.",         ItemType::Weapon, 170, 2, 9, 1, 3}},
-        {PC::Halley,  {"Guadaña del Juicio",  "Decide el destino.",                ItemType::Weapon, 380, 2, 14, 1, 4}},
+        {PC::Halley,  {"Filo del Equilibrio", "Hoja pulida hasta lo justo: ni un gramo de más, ni un instante de menos.", ItemType::Weapon, 65, 1,  5, 1, 2}},
+        {PC::Halley,  {"Daga Temporal",       "Parece estar donde no está: el golpe llega un latido antes de verla.", ItemType::Weapon, 80, 1,  6, 1, 2}},
+        {PC::Halley,  {"Espada Eterna",       "El tiempo resbala por su filo sin dejar óxido ni mella.", ItemType::Weapon, 170, 2, 9, 1, 3}},
+        {PC::Halley,  {"Guadaña del Juicio",  "No siega trigo: separa lo que aún puede esperar de lo que ya no.", ItemType::Weapon, 380, 2, 14, 1, 4}},
         {PC::Halley,  {"Manto del Equilibrio","Pesa lo que debe pesar.",           ItemType::Armor, 80, 1,  5, 1, 2}},
         {PC::Halley,  {"Armadura Eterna",     "El tiempo la consagra.",            ItemType::Armor, 190, 2, 8, 1, 3}},
         // ─── Nato ───
-        {PC::Nato,    {"Cetro Estelar",       "Brilla con luz propia.",            ItemType::Weapon, 80, 1,  6, 1, 2}},
-        {PC::Nato,    {"Lanza Celestial",     "Forjada en el cosmos.",             ItemType::Weapon, 90, 1,  7, 1, 2}},
-        {PC::Nato,    {"Espada del Creador",  "Fragmento de voluntad divina.",     ItemType::Weapon, 180, 2, 10, 1, 3}},
-        {PC::Nato,    {"Báculo de Estrellas", "Gobierna el firmamento.",           ItemType::Weapon, 400, 2, 15, 1, 4}},
+        {PC::Nato,    {"Cetro Estelar",       "Un fragmento de luz caído en la mano: ilumina incluso lo que no quieres ver.", ItemType::Weapon, 80, 1,  6, 1, 2}},
+        {PC::Nato,    {"Lanza Celestial",     "Forjada con metal de meteorito: su punta apenas se distingue del resplandor.", ItemType::Weapon, 90, 1,  7, 1, 2}},
+        {PC::Nato,    {"Espada del Creador",  "No fue templada: fue decidida. La voluntad de su dueño dio forma al acero.", ItemType::Weapon, 180, 2, 10, 1, 3}},
+        {PC::Nato,    {"Báculo de Estrellas", "Cada gema del asta sigue una órbita distinta; el firmamento se inclina al mirarlo.", ItemType::Weapon, 400, 2, 15, 1, 4}},
         {PC::Nato,    {"Túnica Estelar",      "Tejida con luz de estrellas.",      ItemType::Armor, 80, 1,  5, 1, 2}},
         {PC::Nato,    {"Armadura Divina",     "Voluntad hecha materia.",           ItemType::Armor, 190, 2, 8, 1, 3}},
     };
@@ -213,7 +219,7 @@ const std::vector<GearEntry>& gearTable()
 }
 
 // Probabilidad (%) de cada tier según el piso: Común, Raro, Épico, Legendario.
-int rollTier(int floor)
+std::array<int, 4> DungeonPopulator::tierOdds(int floor)
 {
     static const int kOdds[4][4] = {
         {70, 25,  5,  0},   // pisos 1–5
@@ -222,10 +228,18 @@ int rollTier(int floor)
         {20, 40, 30, 10},   // pisos 16–20
     };
     int band = std::clamp((floor - 1) / 5, 0, 3);
+    return {kOdds[band][0], kOdds[band][1], kOdds[band][2], kOdds[band][3]};
+}
+
+namespace {
+
+int rollTier(int floor)
+{
+    auto odds = DungeonPopulator::tierOdds(floor);
     int r = std::rand() % 100;
     for (int t = 0; t < 4; t++) {
-        if (r < kOdds[band][t]) return t + 1;
-        r -= kOdds[band][t];
+        if (r < odds[t]) return t + 1;
+        r -= odds[t];
     }
     return 1;
 }
@@ -238,7 +252,7 @@ Item pickGear(PlayerClass cls, ItemType type, int floor, int minTier, int maxTie
     std::vector<const Item*> pool;
     for (int d = 0; pool.empty() && d < kMaxItemTier; d++) {
         for (int want : {tier - d, tier + d}) {
-            for (const auto& g : gearTable())
+            for (const auto& g : DungeonPopulator::allGear())
                 if (g.cls == cls && g.item.type == type && g.item.tier == want)
                     pool.push_back(&g.item);
             if (!pool.empty()) break;
@@ -265,7 +279,7 @@ Item DungeonPopulator::pickArmor(PlayerClass cls, int floor, int minTier, int ma
 
 int DungeonPopulator::tierForItemName(const std::string& name)
 {
-    for (const auto& g : gearTable())
+    for (const auto& g : allGear())
         if (g.item.name == name) return g.item.tier;
     // Nombres antiguos sin tilde
     if (name == "Varita de Sauco")    return 1;
@@ -275,13 +289,23 @@ int DungeonPopulator::tierForItemName(const std::string& name)
     return 1;
 }
 
+const std::array<Item, 3>& DungeonPopulator::potions()
+{
+    static const std::array<Item, 3> p = {{
+        {"Poción Mayor",   "Recupera 80 HP.", ItemType::Consumable, 50, 1, 80, 1},
+        {"Poción de Vida", "Recupera 40 HP.", ItemType::Consumable, 25, 1, 40, 1},
+        {"Poción Pequeña", "Recupera 20 HP.", ItemType::Consumable, 12, 1, 20, 1},
+    }};
+    return p;
+}
+
 Item DungeonPopulator::pickPotion(int floor)
 {
-    if (floor >= 5 || std::rand() % 3 == 0)
-        return {"Poción Mayor",    "Recupera 80 HP.", ItemType::Consumable, 50, 1, 80, 1};
-    if (floor >= 3 || std::rand() % 2 == 0)
-        return {"Poción de Vida",  "Recupera 40 HP.", ItemType::Consumable, 25, 1, 40, 1};
-    return     {"Poción Pequeña",  "Recupera 20 HP.", ItemType::Consumable, 12, 1, 20, 1};
+    int roll = std::rand() % 100;
+    if (floor >= 5) return roll < 70 ? potions()[0] : potions()[1];
+    if (roll < 20) return potions()[0];
+    if (roll < 65) return potions()[1];
+    return potions()[2];
 }
 
 Item DungeonPopulator::pickBeer()
@@ -501,7 +525,7 @@ DungeonPopulator::Result DungeonPopulator::populate(
     // Boss every 5 floors
     if (depth % 5 == 0 && depth > 0 && n >= 3)
         result.enemies.push_back({pickPos(rooms[n - 2], taken, rng), pickPos(rooms[n - 2], taken, rng),
-                                  pickEnemyType(depth, rng), true, true});
+                                  bossTypeForFloor(depth), true, true});
 
     // Torches — decoración en salas (no en spawn)
     for (int i = 1; i < n - 1; i++) {

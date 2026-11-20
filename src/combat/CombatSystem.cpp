@@ -21,7 +21,6 @@ CombatSystem::CombatSystem(Player& player, std::vector<std::unique_ptr<Enemy>> e
       fled_(false)
 {
     enemyEffects_.resize(enemies_.size());
-    lootAttempts_.resize(enemies_.size(), 0);
     std::srand(static_cast<unsigned>(std::time(nullptr)));
     logMessage("=== Comienza el combate! ===");
     logMessage("PA disponibles: " + ts(currentAp_) + "/" + ts(maxAp_));
@@ -206,41 +205,32 @@ void CombatSystem::doLoot() {
     auto& target = enemies_[currentTarget_];
     if (!target->isAlive()) { logMessage("No hay objetivos vivos."); return; }
     if (!hasEnoughAp(1)) { logMessage("PA insuficientes para saquear."); return; }
-    if (currentTarget_ >= static_cast<int>(lootAttempts_.size())) {
-        logMessage("No puedes saquear a este enemigo.");
-        return;
-    }
-
-    int& attempts = lootAttempts_[currentTarget_];
-    if (attempts >= 3) {
-        logMessage(target->getName() + " no tiene mas objetos.");
+    if (target->wasLooted()) {
+        logMessage(target->getName() + " ya fue saqueado.");
         return;
     }
 
     currentAp_ -= 1;
-
-    int successThreshold = std::max(0, 40 - attempts * 15);
-    int partialThreshold = std::max(0, 70 - attempts * 20);
-    attempts++;
+    target->setLooted(true);
 
     int roll = std::rand() % 100;
 
-    if (roll < successThreshold) {
+    if (roll < 35) {
         Item loot = DungeonPopulator::pickPotion(player_.getDungeonFloor());
         player_.getInventory().addItem(loot);
         logMessage("Saqueo exitoso! Obtienes " + loot.name + ".");
         Sfx::play(SfxId::Coin);
-    } else if (roll < partialThreshold) {
+    } else if (roll < 50) {
         Item loot = DungeonPopulator::pickPotion(player_.getDungeonFloor());
         player_.getInventory().addItem(loot);
-        int dmg = std::max(1, enemyAttack(currentTarget_) - playerDefense()) / 2;
+        int dmg = mitigate(enemyAttack(currentTarget_), playerDefense()) / 2;
         Sfx::play(SfxId::Coin);
         sfxDelay_ = 0.2f;
         hurtPlayer(dmg);
         sfxDelay_ = 0.0f;
         logMessage("Saqueas pero " + target->getName() + " te golpea! Recibes " + ts(dmg) + " daño.");
     } else {
-        int dmg = std::max(1, enemyAttack(currentTarget_) - playerDefense());
+        int dmg = mitigate(enemyAttack(currentTarget_), playerDefense());
         hurtPlayer(dmg);
         logMessage("No logras saquear! " + target->getName() + " te golpea por " + ts(dmg) + " daño.");
     }
@@ -254,10 +244,8 @@ int CombatSystem::getLootChance() const {
     if (currentTarget_ < 0 || currentTarget_ >= static_cast<int>(enemies_.size()))
         return 0;
     if (!enemies_[currentTarget_]->isAlive()) return 0;
-    if (currentTarget_ >= static_cast<int>(lootAttempts_.size())) return 0;
-    int a = lootAttempts_[currentTarget_];
-    if (a >= 3) return 0;
-    return 70 - a * 20; // 70, 50, 30
+    if (enemies_[currentTarget_]->wasLooted()) return 0;
+    return 50;
 }
 
 void CombatSystem::cycleTarget() {
@@ -304,7 +292,6 @@ void CombatSystem::handleSlimeSplits() {
                     "Slime Pequeño", babyHp, babyAtk, babyDef,
                     babyXP, EnemyType::Slime, 1, false));
                 enemyEffects_.emplace_back();
-                lootAttempts_.push_back(0);
             }
             enemies_[i]->setSplitsOnDeath(false);
         }
@@ -376,7 +363,7 @@ void CombatSystem::processEnemyTurn() {
                 continue;
             }
 
-            int rawDmg = std::max(1, enemyAttack(i) - playerDefense());
+            int rawDmg = mitigate(enemyAttack(i), playerDefense());
 
             // Orco: 2 ataques por turno pero cada golpe es al 60%
             if (enemy->getType() == EnemyType::Orc) {

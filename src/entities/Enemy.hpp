@@ -22,6 +22,8 @@ public:
     void      setSplitsOnDeath(bool v)  { splitsOnDeath_ = v; }
     bool      isBoss()           const { return boss_; }
     void      setBoss(bool v)           { boss_ = v; }
+    bool      wasLooted()         const { return looted_; }
+    void      setLooted(bool v)         { looted_ = v; }
 
 private:
     int       xpReward_;
@@ -29,4 +31,5 @@ private:
     int       basePa_;
     bool      splitsOnDeath_ = false;
     bool      boss_          = false;
+    bool      looted_        = false;
 };

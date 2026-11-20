@@ -2713,7 +2713,7 @@ std::string Game::rewardEnemyKill(WorldEnemy& we)
         if (player_->pickupItem(gear))
             loot = gear.name + " [" + tierName(gear.tier) + "]";
     }
-    int lootChance = we.isBoss ? 45 : 15;
+    int lootChance = we.isBoss ? 30 : 10;
     if (std::rand() % 100 < lootChance)
     {
         Item pot = DungeonPopulator::pickPotion(player_->getDungeonFloor());

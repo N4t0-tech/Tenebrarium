@@ -76,7 +76,7 @@ public:
     void doUseItem();
     void doEndTurn();           // 0 PA — force enemy turn
     void doFlee();              // 3 PA — 45% chance to escape
-    void doLoot();              // 1 PA — attempt to loot current target, 3 outcomes
+    void doLoot();              // 1 PA — saqueo único por enemigo, 3 desenlaces
     void cycleTarget();         // TAB — cycle to next alive enemy
     int  getLootChance()  const;
 
@@ -91,7 +91,6 @@ private:
     bool                                  fled_;
     std::vector<StatusEffect>             playerEffects_;
     std::vector<std::vector<StatusEffect>> enemyEffects_;
-    std::vector<int>                      lootAttempts_;
     ArtEffect                             lastArt_{};
     bool                                  hasLastArt_ = false;
     int                                   artRank_    = 1;   // rango del arte que se está resolviendo

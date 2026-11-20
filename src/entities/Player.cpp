@@ -165,17 +165,25 @@ void Player::unequipArmor() {
 }
 
 int Player::useConsumable() {
+    int missing = maxHp_ - hp_;
+    if (missing <= 0) return 0;
+
+    const Item* chosen = nullptr;
+    const Item* smallest = nullptr;
     for (const auto& item : inventory_.items()) {
         // statBonus > 0 filtra cerveza/poción de mana (restauran mana, no HP)
-        if (item.type == ItemType::Consumable && item.statBonus > 0) {
-            int healed = std::min(item.statBonus, maxHp_ - hp_);
-            if (healed <= 0) return 0;
-            hp_ += healed;
-            inventory_.removeItem(item.name);
-            return healed;
-        }
+        if (item.type != ItemType::Consumable || item.statBonus <= 0) continue;
+        if (!smallest || item.statBonus < smallest->statBonus) smallest = &item;
+        if (item.statBonus >= missing && (!chosen || item.statBonus < chosen->statBonus))
+            chosen = &item;
     }
-    return 0;
+    if (!chosen) chosen = smallest;
+    if (!chosen) return 0;
+
+    int healed = std::min(chosen->statBonus, missing);
+    hp_ += healed;
+    inventory_.removeItem(chosen->name);
+    return healed;
 }
 
 int Player::countConsumables() const {

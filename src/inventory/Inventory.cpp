@@ -2,6 +2,10 @@
 #include <algorithm>
 #include <numeric>
 
+namespace {
+constexpr int kMaxConsumableStack = 10;
+}
+
 Inventory::Inventory(int totalSlots)
     : totalSlots_(totalSlots)
 {}
@@ -9,12 +13,20 @@ Inventory::Inventory(int totalSlots)
 bool Inventory::addItem(const Item& item) {
     // Stackable items (consumables and bombs) stack by name
     if (item.type == ItemType::Consumable || item.type == ItemType::Bomb) {
+        int qty = std::min(item.quantity, kMaxConsumableStack);
         for (auto& it : items_) {
             if (it.name == item.name && it.type == item.type) {
-                it.quantity += item.quantity;
+                it.quantity = std::min(kMaxConsumableStack, it.quantity + qty);
                 return true;
             }
         }
+        Item stack = item;
+        stack.quantity = qty;
+        if (freeSlots() < stack.slots) {
+            return false;
+        }
+        items_.push_back(stack);
+        return true;
     }
     if (freeSlots() < item.slots) {
         return false;
