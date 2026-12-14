@@ -101,15 +101,17 @@ void Player::trainDefense(int amount) {
 void Player::trainMana(int amount)     { maxMana_ += amount; }
 
 bool Player::upgradeEquippedWeapon() {
-    if (!equippedWeapon_) return false;
-    equippedWeapon_->statBonus++;
+    if (!equippedWeapon_ || !canForge(*equippedWeapon_)) return false;
+    equippedWeapon_->statBonus += forgeStep(equippedWeapon_->tier);
+    equippedWeapon_->forges++;
     attack_ = baseAttack_ + equippedWeapon_->statBonus;
     return true;
 }
 
 bool Player::upgradeEquippedArmor() {
-    if (!equippedArmor_) return false;
-    equippedArmor_->statBonus++;
+    if (!equippedArmor_ || !canForge(*equippedArmor_)) return false;
+    equippedArmor_->statBonus += forgeStep(equippedArmor_->tier);
+    equippedArmor_->forges++;
     defense_ = baseDefense_ + equippedArmor_->statBonus;
     return true;
 }

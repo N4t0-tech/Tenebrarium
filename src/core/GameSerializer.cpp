@@ -55,7 +55,8 @@ void GameSerializer::witem(std::ostream& o, const Item& item)
     wstr(o, item.name);
     wstr(o, item.description);
     o << static_cast<int>(item.type) << ' ' << item.value << ' '
-      << item.slots << ' ' << item.statBonus << ' ' << item.quantity << ' ' << item.tier << '\n';
+      << item.slots << ' ' << item.statBonus << ' ' << item.quantity << ' ' << item.tier
+      << ' ' << item.forges << '\n';
 }
 
 bool GameSerializer::ritem(std::istream& in, Item& item, int version)
@@ -79,6 +80,10 @@ bool GameSerializer::ritem(std::istream& in, Item& item, int version)
             return false;
     } else if (item.type == ItemType::Weapon || item.type == ItemType::Armor) {
         item.tier = DungeonPopulator::tierForItemName(item.name);
+    }
+    if (version >= 15) {
+        if (!(in >> item.forges) || item.forges < 0)
+            return false;
     }
     return true;
 }
@@ -107,7 +112,7 @@ void GameSerializer::save(Game& g)
 
     const bool inDungeon = (g.dungeon_ != nullptr);
 
-    f << 14 << '\n'; // version 14: la tienda vende por unidad
+    f << 15 << '\n'; // version 15: forjas por objeto
     f << (inDungeon ? 1 : 0) << '\n'; // lastPlace: 1 = mazmorra, 0 = pueblo
 
     // Player
@@ -263,7 +268,7 @@ bool GameSerializer::load(Game& g)
     if (!f) return false;
 
     int version;
-    if (!(f >> version) || version < 1 || version > 14)
+    if (!(f >> version) || version < 1 || version > 15)
         return false;
 
     // v5+: lastPlace (1 = mazmorra, 0 = pueblo). v1-4 siempre mazmorra.

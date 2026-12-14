@@ -332,6 +332,11 @@ View buildRules(const Stats& s) {
     };
     for (int floor : {1, 6, 11, 16}) addOdds(floor);
     v.push_back(separator());
+    v.push_back(line("FORJA POR TIER — forjas x paso = bono máximo · oro = paso * (50 + 25*bono + 20*(inc-1))", 2));
+    for (int t = 1; t <= kMaxItemTier; ++t)
+        v.push_back(line(pad(tierName(t), 12) + padLeft(str(maxForges(t)), 3) + " x +" +
+                         str(forgeStep(t)) + " = +" + str(maxForges(t) * forgeStep(t))));
+    v.push_back(separator());
     v.push_back(line("CURVA DE XP — umbral del siguiente nivel (Guerrero)", 2));
     Player p("debug", PlayerClass::Warrior);
     std::string row;

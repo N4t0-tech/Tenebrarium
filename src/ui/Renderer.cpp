@@ -2278,7 +2278,8 @@ void Renderer::drawSkills(TerminalScreen& scr, const Player& player, int selecti
 }
 
 void Renderer::drawVillageMenu(TerminalScreen& scr, VillageMenu menu, int selection,
-                               const Player& player, int incursions, int trainingTab) {
+                               const Player& player, int incursions, int trainingTab,
+                               bool forgeHelp) {
     std::vector<BoxLine> lines;
     lines.push_back({ menu == VillageMenu::Forge ? "=== FORJA ===" : "=== ENTRENAMIENTO ===",
                       COL_ORANGE, CELL_BOLD });
@@ -2294,14 +2295,23 @@ void Renderer::drawVillageMenu(TerminalScreen& scr, VillageMenu menu, int select
     if (menu == VillageMenu::Forge) {
         auto slotRow = [&](const char* tag, const std::optional<Item>& slot,
                            const char* empty, const char* stat) {
-            int bonus = slot ? slot->statBonus : 0;
-            std::string text = std::string(tag) + (slot
-                ? slot->name + " +" + std::to_string(bonus) + " " + stat : empty);
-            rows.push_back({ text, forgeCost(bonus, incursions), slot.has_value() });
+            if (!slot) {
+                rows.push_back({ std::string(tag) + empty, 0, false });
+                return;
+            }
+            bool open = canForge(*slot);
+            std::string text = std::string(tag) + slot->name + " +" +
+                               std::to_string(slot->statBonus) + " " + stat + "  mejoras " +
+                               std::to_string(slot->forges) + "/" +
+                               std::to_string(maxForges(slot->tier)) +
+                               (open ? "  (+" + std::to_string(forgeStep(slot->tier)) + ")"
+                                     : "  (máximo)");
+            rows.push_back({ text, open ? forgeCost(*slot, incursions) : 0, open });
         };
         slotRow("[ARMA]     ", player.getEquippedWeapon(), "(sin arma)", "ATK");
         slotRow("[ARMADURA] ", player.getEquippedArmor(), "(sin armadura)", "DEF");
-        help = "ENTER forjar +1  |  ESC salir";
+        help = forgeHelp ? "ENTER forjar  |  H ocultar ayuda  |  ESC salir"
+                         : "ENTER forjar  |  H ayuda  |  ESC salir";
     } else if (trainingTab == 1) {
         lines.push_back({ "  Estadísticas  [ HABILIDADES ]", COL_WHITE, CELL_BOLD });
         lines.push_back({ "  II: +20% efecto (Nv 10)   III: +40% efecto y -25% maná (Nv 20)",
@@ -2350,6 +2360,13 @@ void Renderer::drawVillageMenu(TerminalScreen& scr, VillageMenu menu, int select
         std::string price = r.cost > 0 ? padLeft(std::to_string(r.cost), costW) + " $"
                                        : std::string(costW + 2, ' ');
         lines.push_back({ padRight(r.text, textW) + "   " + price, fg, fl });
+    }
+    if (menu == VillageMenu::Forge && forgeHelp) {
+        lines.push_back(BoxLine::separator());
+        lines.push_back({ padRight("RAREZA", 12) + "MEJORAS   SUBE", COL_ORANGE, CELL_BOLD });
+        for (int t = 1; t <= kMaxItemTier; ++t)
+            lines.push_back({ padRight(tierName(t), 12) + padLeft(std::to_string(maxForges(t)), 7) +
+                              "      +" + std::to_string(forgeStep(t)), colorForTier(t) });
     }
     lines.push_back(BoxLine::separator());
     lines.push_back({ help, COL_GRAY, CELL_DIM });

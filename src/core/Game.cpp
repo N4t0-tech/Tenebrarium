@@ -1917,7 +1917,8 @@ void Game::render(TerminalScreen &scr)
         {
             if (villageMenu_ != VillageMenu::None) {
                 Renderer::drawVillageMenu(scr, villageMenu_, villageSelection_,
-                                          *player_, player_->getIncursions(), trainingTab_);
+                                          *player_, player_->getIncursions(), trainingTab_,
+                                          forgeHelp_);
             } else {
                 Renderer::drawExploration(scr, village_->map, *player_, hudLayout_,
                                           villageEntities(*village_), villageTorches(*village_),
@@ -2387,6 +2388,10 @@ void Game::inputVillage(int key)
         case 's':
             navV(key, villageSelection_, 2);
             break;
+        case 'h':
+            forgeHelp_ = !forgeHelp_;
+            Sfx::play(SfxId::MenuMove);
+            break;
         case '\n':
         {
             const bool weaponSlot = (villageSelection_ == 0);
@@ -2397,17 +2402,22 @@ void Game::inputVillage(int key)
                                        : "No tienes armadura equipada.");
                 break;
             }
-            int cost = forgeCost(opt->statBonus, inc);
+            if (!canForge(*opt)) {
+                showMessage("Ya no se puede forjar más.");
+                break;
+            }
+            int cost = forgeCost(*opt, inc);
             if (player_->getCoins() < cost) {
                 showMessage("No tienes suficiente oro para forjar.");
                 break;
             }
-            player_->addCoins(-cost);
+            const int step = forgeStep(opt->tier);
             bool ok = weaponSlot ? player_->upgradeEquippedWeapon()
                                  : player_->upgradeEquippedArmor();
-            if (ok)
-                showMessage(weaponSlot ? "Forjas: +1 ATK!"
-                                       : "Forjas: +1 DEF!");
+            if (ok) {
+                player_->addCoins(-cost);
+                showMessage("Forjas: +" + std::to_string(step) + (weaponSlot ? " ATK!" : " DEF!"));
+            }
             break;
         }
         case 27:

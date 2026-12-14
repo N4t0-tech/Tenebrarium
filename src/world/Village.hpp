@@ -5,6 +5,7 @@
 // Todas las casillas se marcan exploradas: en el hub no hay niebla de guerra.
 
 #include "Map.hpp"
+#include "inventory/Item.hpp"
 #include <string>
 #include <vector>
 
@@ -39,6 +40,6 @@ VillageLayout buildVillage();
 // Costes de la forja y el entrenamiento. Única fuente de verdad para lo que se
 // muestra y lo que se cobra. Antes de la primera incursión cuenta como la 1.
 inline constexpr int kTrainingOptions = 4;
-int forgeCost(int statBonus, int incursions);
+int forgeCost(const Item& item, int incursions);  // mismo oro por punto que antes, ×paso de forja
 int trainingCost(int option, int incursions);
 int artRankCost(int nextRank, int incursions);  // subir una habilidad al rango nextRank

@@ -76,7 +76,8 @@ public:
                          bool sellMode = false, int sellSelection = 0,
                          int quantity = 1);
     static void drawVillageMenu(TerminalScreen& scr, VillageMenu menu, int selection,
-                                const Player& player, int incursions, int trainingTab = 0);
+                                const Player& player, int incursions, int trainingTab = 0,
+                                bool forgeHelp = false);
 
 private:
     // Línea de una ventana auto-ajustable (drawFitBox). sep dibuja ╠═╣,

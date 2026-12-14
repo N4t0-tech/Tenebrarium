@@ -316,9 +316,9 @@ void decorate(VillageLayout& v)
 
 } // namespace
 
-int forgeCost(int statBonus, int incursions)
+int forgeCost(const Item& item, int incursions)
 {
-    return 50 + 25 * statBonus + 20 * (std::max(1, incursions) - 1);
+    return forgeStep(item.tier) * (50 + 25 * item.statBonus + 20 * (std::max(1, incursions) - 1));
 }
 
 int trainingCost(int option, int incursions)
