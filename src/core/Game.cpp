@@ -960,6 +960,12 @@ void Game::processInput()
         cp = GetCharPressed();
         if (cp > 0 && cp < 128) cp = std::tolower(cp);
     }
+    // GetKeyPressed solo registra pulsaciones nuevas: la autorrepetición del
+    // sistema al mantener una tecla no debe repetir acciones de combate
+    bool freshPress = GetKeyPressed() != 0;
+    if (st == GameState::Combat && !freshPress
+        && cp != 'w' && cp != 'a' && cp != 's' && cp != 'd')
+        return;
     if (cp == '+') { changeZoom(+1); return; }
     if (cp == '-') { changeZoom(-1); return; }
     if (cp == 'f') {
