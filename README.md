@@ -35,10 +35,6 @@ RPG de mazmorras por turnos con estética TUI, ejecutable como aplicación nativ
 | --- | --- | --- |
 | ![Mago](Tenebrarium-photos/2wizard.webp) | ![Guerrero](Tenebrarium-photos/3warrior.webp) | ![Ranger](Tenebrarium-photos/4ranger.webp) |
 
-| | |
-| --- | --- |
-| ![Gameplay 1](Tenebrarium-photos/gameplay1.webp) | ![Gameplay 2](Tenebrarium-photos/gameplay2.webp) |
-
 ## Descarga
 
 Descarga el ejecutable desde la [página de releases](../../releases/latest):
@@ -125,4 +121,3 @@ assets/
 ## Créditos
 
 - **Nato** — Ascii Forager
-- **Halley** — Diseñadora de retratos independiente
