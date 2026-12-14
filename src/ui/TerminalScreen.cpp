@@ -6,9 +6,12 @@
 #include "XpLoader.hpp"
 #include <raylib.h>
 
-TerminalScreen::TerminalScreen(int cols, int rows, int cellW, int cellH, Font font, Font fontItalic, int fontH)
+TerminalScreen::TerminalScreen(int cols, int rows, int cellW, int cellH, Font font,
+                               Font fontItalic, int fontH, Font fontLarge, int largeFontH)
     : cols_(cols), rows_(rows), cellW_(cellW), cellH_(cellH),
-      fontH_(fontH > 0 ? fontH : cellH), font_(font), fontItalic_(fontItalic), buf_(cols * rows)
+      fontH_(fontH > 0 ? fontH : cellH),
+      largeFontH_(largeFontH > 0 ? largeFontH : fontH_),
+      font_(font), fontItalic_(fontItalic), fontLarge_(fontLarge), buf_(cols * rows)
 {}
 
 void TerminalScreen::clear() {
@@ -19,6 +22,7 @@ void TerminalScreen::clear() {
         c.flags     = 0;
     }
     tiles_.clear();
+    largeGlyphs_.clear();
 }
 
 void TerminalScreen::putTile(int px, int py, int size, uint8_t cp, Color fg, Color bg) {
@@ -53,6 +57,26 @@ int TerminalScreen::putStr(int col, int row, const std::string& utf8,
         s += len;
     }
     return col - startCol;
+}
+
+int TerminalScreen::putLargeStr(int px, int py, const std::string& utf8,
+                                Color fg, Color bg, uint8_t flags) {
+    const unsigned char* s = reinterpret_cast<const unsigned char*>(utf8.c_str());
+    int i = 0;
+    while (*s) {
+        int cp;
+        int len;
+        if      (*s < 0x80)  { cp = *s;                                    len = 1; }
+        else if (*s < 0xE0)  { cp = (*s & 0x1F) << 6  | (s[1] & 0x3F);   len = 2; }
+        else if (*s < 0xF0)  { cp = (*s & 0x0F) << 12 | (s[1] & 0x3F) << 6
+                                                     | (s[2] & 0x3F);   len = 3; }
+        else                 { cp = (*s & 0x07) << 18 | (s[1] & 0x3F) << 12
+                                    | (s[2] & 0x3F) << 6 | (s[3] & 0x3F); len = 4; }
+        largeGlyphs_.push_back({px + i * largeCellW(), py, cp, fg, bg, flags});
+        i++;
+        s += len;
+    }
+    return i;
 }
 
 Color TerminalScreen::dimColor(Color c) {
@@ -124,5 +148,19 @@ void TerminalScreen::render(int offsetX, int offsetY) const {
         if (t.cp == 0 || t.cp == ' ' || !hasTileAtlas()) continue;
         Rectangle src{ (t.cp % 16) * g, (t.cp / 16) * g, g, g };
         DrawTexturePro(tileAtlas_, src, dst, { 0, 0 }, 0.0f, t.fg);
+    }
+
+    const Font* largeFont = (fontLarge_.texture.id != 0) ? &fontLarge_ : &font_;
+    for (const LargeGlyph& gl : largeGlyphs_) {
+        Color bg = (gl.flags & CELL_INVERTED) ? gl.fg : gl.bg;
+        int px = offsetX + gl.x;
+        int py = offsetY + gl.y;
+        DrawRectangle(px, py, largeCellW() + 1, largeCellH() + 1, bg);
+        if (gl.codepoint <= 32) continue;
+        Color fg = gl.fg;
+        if (gl.flags & CELL_INVERTED) fg = gl.bg;
+        if (gl.flags & CELL_DIM)      fg = dimColor(fg);
+        DrawTextCodepoint(*largeFont, gl.codepoint, { (float)px, (float)py },
+                          (float)largeFontH_, fg);
     }
 }

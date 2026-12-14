@@ -458,6 +458,7 @@ static constexpr int kPadX = 1;
         int fontSizeFromW = (int)(cellWideal / cellWperFontPt);
         int fontSizeFromH = (int)(cellHideal / cellHperFontPt);
         int fontSize = std::clamp(std::min(fontSizeFromW, fontSizeFromH), 10, 24);
+        int largeFontSize = std::max(fontSize + 2, static_cast<int>(fontSize * 1.35f));
         Font& font   = getFont(fontSize);
         Font& font2x = getFont(fontSize * 2);
         Font& font3x = getFont(fontSize * 3);
@@ -502,7 +503,8 @@ static constexpr int kPadX = 1;
         }
         updateCamera(GetFrameTime());
 
-        TerminalScreen scr(cols, rows, cellW, cellH, font, getFontItalic(fontSize), fontSize);
+        TerminalScreen scr(cols, rows, cellW, cellH, font, getFontItalic(fontSize), fontSize,
+                           getFont(largeFontSize), largeFontSize);
         scr.clear();
         render(scr);
 

@@ -26,16 +26,33 @@ struct GlyphTile {
     Color   fg, bg;
 };
 
+// Glifo dibujado con la fuente ampliada, en píxeles relativos al grid
+struct LargeGlyph {
+    int      x, y;
+    int      codepoint;
+    Color    fg, bg;
+    uint8_t  flags;
+};
+
 // Buffer de celdas que el Renderer escribe y Raylib dibuja.
 class TerminalScreen {
 public:
     // fontH: tamaño real de render de la fuente (0 = usar cellH)
-    TerminalScreen(int cols, int rows, int cellW, int cellH, Font font, Font fontItalic = {}, int fontH = 0);
+    // largeFontH/largeFont: fuente opcional para los glifos ampliados
+    TerminalScreen(int cols, int rows, int cellW, int cellH, Font font,
+                   Font fontItalic = {}, int fontH = 0,
+                   Font fontLarge = {}, int largeFontH = 0);
 
     int cols()  const { return cols_; }
     int rows()  const { return rows_; }
     int cellW() const { return cellW_; }
     int cellH() const { return cellH_; }
+    int largeCellW() const {
+        return fontH_ > 0 ? static_cast<int>((float)cellW_ * largeFontH_ / fontH_ + 0.5f) : cellW_;
+    }
+    int largeCellH() const {
+        return fontH_ > 0 ? static_cast<int>((float)cellH_ * largeFontH_ / fontH_ + 0.5f) : cellH_;
+    }
 
     void clear();
     void put(int col, int row, int codepoint,
@@ -43,6 +60,9 @@ public:
     // Escribe string UTF-8; devuelve columnas consumidas
     int  putStr(int col, int row, const std::string& utf8,
                 Color fg, Color bg = BLACK, uint8_t flags = 0);
+    // Texto con la fuente ampliada; devuelve columnas grandes consumidas
+    int  putLargeStr(int px, int py, const std::string& utf8,
+                     Color fg, Color bg = BLACK, uint8_t flags = 0);
     // Encola un glifo del atlas CP437; se dibuja encima de las celdas
     void putTile(int px, int py, int size, uint8_t cp, Color fg, Color bg);
     // Atlas CP437 de 16×16 glifos, blancos con alfa
@@ -56,11 +76,13 @@ public:
     static Color dimColor(Color c);
 
 private:
-    int   cols_, rows_, cellW_, cellH_, fontH_;
+    int   cols_, rows_, cellW_, cellH_, fontH_, largeFontH_;
     Font  font_;
     Font  fontItalic_;
+    Font  fontLarge_;
     std::vector<Cell> buf_;
     std::vector<GlyphTile> tiles_;
+    std::vector<LargeGlyph> largeGlyphs_;
     bool atlasCells_ = false;
     static inline Texture2D tileAtlas_{};
 
