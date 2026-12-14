@@ -60,7 +60,8 @@ public:
                          std::optional<Position> cam = std::nullopt);
     static void drawCombat(TerminalScreen& scr, const CombatSystem& combat,
                            const Player& player, bool showingArts, int artSelection,
-                           bool isBoss = false, int flashIdx = -1);
+                           bool isBoss = false, int flashIdx = -1,
+                           int actionSelection = 0);
     static void drawInventory(TerminalScreen& scr, const Player& player, int selection);
     static void drawQuestLog(TerminalScreen& scr, const std::vector<Quest>& quests, int selection);
     static void drawSkills(TerminalScreen& scr, const Player& player, int selection);

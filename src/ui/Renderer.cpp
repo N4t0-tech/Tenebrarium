@@ -178,6 +178,8 @@ static std::string fitText(const std::string& s, int width) {
     return utf8Len(s) > width ? utf8Substr(s, 0, width - 1) + "~" : s;
 }
 
+static std::string padRight(const std::string& s, int width);
+
 void Renderer::drawBorder(TerminalScreen& scr, int col, int row, int w, int h, Color c) {
     scr.put(col,         row,         0x2554, c);
     scr.put(col + w - 1, row,         0x2557, c);
@@ -1238,154 +1240,226 @@ static Color logColor(const std::string& msg) {
 
 // ─── drawCombat ──────────────────────────────────────────────────────────────
 
+static std::string statusTags(const std::vector<StatusEffect>& effects) {
+    struct Tag { StatusEffect::Type type; const char* label; };
+    static const Tag kTags[] = {
+        { StatusEffect::Type::Poisoned,       "VEN"  },
+        { StatusEffect::Type::Frozen,         "HIE"  },
+        { StatusEffect::Type::AttackBoosted,  "ATK+" },
+        { StatusEffect::Type::Defending,      "DEF"  },
+        { StatusEffect::Type::DefendingHeavy, "ESC"  },
+        { StatusEffect::Type::TrapPending,    "TRP"  },
+        { StatusEffect::Type::Exposed,        "EXP"  },
+        { StatusEffect::Type::Regen,          "REG"  },
+        { StatusEffect::Type::DefenseBoosted, "DEF+" },
+        { StatusEffect::Type::Undying,        "UND"  },
+        { StatusEffect::Type::Evading,        "EV"   },
+        { StatusEffect::Type::Revive,         "REV"  },
+        { StatusEffect::Type::Sundered,       "SUN"  },
+        { StatusEffect::Type::Weakened,       "DEB"  },
+        { StatusEffect::Type::Vulnerable,     "VUL"  },
+    };
+    std::string out;
+    for (const auto& fx : effects) {
+        for (const auto& t : kTags) {
+            if (fx.type == t.type) {
+                out += "[" + std::string(t.label) + std::to_string(fx.turnsLeft) + "]";
+                break;
+            }
+        }
+    }
+    return out;
+}
+
+static std::string repeatUtf8(const char* s, int n) {
+    std::string out;
+    for (int i = 0; i < n; i++) out += s;
+    return out;
+}
+
 void Renderer::drawCombat(TerminalScreen& scr, const CombatSystem& combat,
-                           const Player& player, bool showingArts, int artSelection,
-                           bool isBoss, int flashIdx) {
+                          const Player& player, bool showingArts, int artSelection,
+                          bool isBoss, int flashIdx, int actionSelection) {
     int cols = scr.cols(), rows = scr.rows();
     int halfW = cols / 2;
+    std::string mpUnit = player.getClass() == PlayerClass::Warrior ? "AG" : "MP";
 
-    // Enemigos (izquierda)
-    int er = 1;
-    scr.putStr(1, er++, "ENEMIGOS", COL_WHITE, COL_BLACK, CELL_BOLD);
-    drawHSep(scr, 0, er++, halfW);
+    int artTotal = static_cast<int>(player.getAvailableArts().size());
+    int maxTop = std::max(6, rows - 10);
+    int artCount = showingArts ? std::min(artTotal, std::max(0, maxTop - 6)) : 0;
+    int bottomRows = showingArts ? (8 + artCount) : 9;
+    int br = std::max(6, rows - bottomRows);
+
+    int bigW = std::max(1, scr.largeCellW());
+    int bigH = std::max(1, scr.largeCellH());
+    int bigY0 = scr.cellH();
+    int enemyX0 = scr.cellW();
+    int logX0 = (halfW + 1) * scr.cellW();
+    int bigCols = std::max(6, (halfW - 2) * scr.cellW() / bigW - 1);
+    int logCols = std::max(6, (cols - halfW - 2) * scr.cellW() / bigW - 1);
+    int bigRows = std::max(3, (br - 2) * scr.cellH() / bigH);
+    auto bigY = [&](int r) { return bigY0 + r * bigH; };
+
+    scr.putLargeStr(enemyX0, bigY(0), "ENEMIGOS", COL_WHITE, COL_BLACK, CELL_BOLD);
+    scr.putLargeStr(enemyX0, bigY(1), std::string(bigCols, '-'), COL_DK_GRAY);
     const auto& enemies = combat.getEnemies();
+    int er = 2;
+    int shown = 0;
     for (int i = 0; i < static_cast<int>(enemies.size()); i++) {
         const auto& e = enemies[i];
-        bool tgt = (i == combat.getCurrentTarget());
-        if (!e->isAlive()) {
-            scr.putStr(2, er++, e->getName() + " [MUERTO]", COL_GRAY, COL_BLACK, CELL_DIM);
+        bool alive = e->isAlive();
+        if (!alive && i != flashIdx) continue;
+        if (er + 1 >= bigRows) break;
+        bool tgt = alive && (i == combat.getCurrentTarget());
+        bool flash = (i == flashIdx);
+        Color nc = tgt ? COL_YELLOW : ((isBoss && i == 0) ? COL_RED : COL_WHITE);
+        uint8_t flags = (tgt ? CELL_BOLD : 0) | (flash ? CELL_INVERTED : 0);
+        if (!alive) {
+            std::string dead = (tgt ? "> " : "  ") + e->getName() + " [MUERTO]";
+            scr.putLargeStr(enemyX0, bigY(er++), fitText(dead, bigCols), COL_GRAY,
+                            flash ? COL_RED : COL_BLACK, flash ? CELL_INVERTED : CELL_DIM);
+            shown++;
             continue;
         }
-        if (isBoss && i == 0)
-            scr.putStr(2, er++, "[JEFE]", COL_RED, COL_BLACK, CELL_BOLD);
-        bool flash = (i == flashIdx);
-        Color nc = (isBoss && i == 0) ? COL_RED : (tgt ? COL_YELLOW : COL_WHITE);
-        Color nameBg = flash ? COL_RED : COL_BLACK;
-        uint8_t nameFlags = (tgt ? CELL_BOLD : 0) | (flash ? CELL_INVERTED : 0);
-        scr.putStr(2, er++, (tgt ? "> " : "  ") + e->getName(),
-                   nc, nameBg, nameFlags);
+        std::string name(tgt ? "> " : "  ");
+        name += (isBoss && i == 0) ? "[JEFE] " : "";
+        name += e->getName();
+        scr.putLargeStr(enemyX0, bigY(er++), fitText(name, bigCols), nc,
+                        flash ? COL_RED : COL_BLACK, flags);
         Color hpc = hpColor(e->getHp(), e->getMaxHp());
-        scr.putStr(2, er, "HP " + std::to_string(e->getHp()) + "/" +
-                   std::to_string(e->getMaxHp()) + " ", hpc);
-        drawStatBar(scr, 14, er++, e->getHp(), e->getMaxHp(), 12, hpc);
-        const auto& efx = combat.getEnemyEffects(i);
-        std::string tags;
-        for (const auto& fx : efx) {
-            if (fx.type == StatusEffect::Type::Poisoned)    tags += "[VEN]";
-            if (fx.type == StatusEffect::Type::Frozen)      tags += "[HIE]";
-            if (fx.type == StatusEffect::Type::TrapPending) tags += "[TRP]";
+        std::string hp = "HP " + std::to_string(e->getHp()) + "/" +
+                         std::to_string(e->getMaxHp());
+        scr.putLargeStr(enemyX0, bigY(er), hp, hpc);
+        int barW = std::min(12, bigCols - utf8Len(hp) - 1);
+        if (barW > 0) {
+            int fill = (e->getMaxHp() > 0) ? e->getHp() * barW / e->getMaxHp() : 0;
+            fill = std::max(0, std::min(fill, barW));
+            std::string bar = repeatUtf8("\xe2\x96\x88", fill) +
+                              repeatUtf8("\xe2\x96\x91", barW - fill);
+            scr.putLargeStr(enemyX0 + (utf8Len(hp) + 1) * bigW, bigY(er), bar, hpc);
         }
-        if (!tags.empty()) scr.putStr(2, er++, tags, COL_YELLOW, COL_BLACK, CELL_DIM);
+        int tagCol = utf8Len(hp) + 1 + std::max(0, barW) + 1;
+        std::string tags = statusTags(combat.getEnemyEffects(i));
+        if (!tags.empty() && tagCol < bigCols)
+            scr.putLargeStr(enemyX0 + tagCol * bigW, bigY(er),
+                            fitText(tags, bigCols - tagCol),
+                            COL_YELLOW, COL_BLACK, CELL_DIM);
         er++;
+        shown++;
     }
+    if (shown < static_cast<int>(enemies.size()) && er < bigRows)
+        scr.putLargeStr(enemyX0, bigY(er), "  +" + std::to_string(
+            static_cast<int>(enemies.size()) - shown) + " más",
+            COL_DK_GRAY, COL_BLACK, CELL_DIM);
 
-    // Bottom bar — calculate start row dynamically so content never overflows
+    drawVSep(scr, halfW, 1, br - 2);
+    scr.putLargeStr(logX0, bigY(0), "REGISTRO", COL_WHITE, COL_BLACK, CELL_BOLD);
+    scr.putLargeStr(logX0, bigY(1), std::string(logCols, '-'), COL_DK_GRAY);
+    struct LogLine { std::string text; Color color; };
+    std::vector<LogLine> wrapped;
+    const auto& log = combat.getLog();
+    for (const auto& entry : log) {
+        Color lc = logColor(entry);
+        for (const auto& part : wrapText(entry, logCols))
+            wrapped.push_back({part, lc});
+    }
+    int avail = std::max(0, bigRows - 2);
+    int start = std::max(0, static_cast<int>(wrapped.size()) - avail);
+    if (start > 0)
+        wrapped[start].text = "\xe2\x80\xa6 " +
+                              utf8Substr(wrapped[start].text, 0, logCols - 2);
+    for (int i = start; i < static_cast<int>(wrapped.size()) && i - start < avail; i++)
+        scr.putLargeStr(logX0, bigY(2 + i - start), wrapped[i].text, wrapped[i].color);
+
+    drawHSep(scr, 0, br++, cols);
+    int px = 1;
+    px += scr.putStr(px, br, player.getName() + " [" + className(player) + "]",
+                     COL_CYAN, COL_BLACK, CELL_BOLD) + 2;
+    px += scr.putStr(px, br, "Nv" + std::to_string(player.getLevel()), COL_GRAY) + 2;
+    Color phpc = hpColor(player.getHp(), player.getMaxHp());
+    px += scr.putStr(px, br, "HP " + std::to_string(player.getHp()) + "/" +
+                     std::to_string(player.getMaxHp()), phpc, COL_BLACK, CELL_BOLD) + 1;
+    drawStatBar(scr, px, br, player.getHp(), player.getMaxHp(), 10, phpc);
+    px += 12;
+    px += scr.putStr(px, br, mpUnit + " " + std::to_string(player.getMana()) + "/" +
+                     std::to_string(player.getMaxMana()), COL_CYAN) + 1;
+    drawStatBar(scr, px, br, player.getMana(), player.getMaxMana(), 8, COL_CYAN);
+    br++;
+
     int ap = combat.getCurrentAp(), maxAp = combat.getMaxAp();
     std::string apStr = "PA: ";
     for (int i = 0; i < maxAp; i++) apStr += (i < ap) ? "\xe2\x97\x8f " : "\xe2\x97\x8b ";
     apStr += "(" + std::to_string(ap) + "/" + std::to_string(maxAp) + ")";
-
-    const auto& pfx = combat.getPlayerEffects();
-    std::string ptags;
-    for (const auto& fx : pfx) {
-        if (fx.type == StatusEffect::Type::Defending)      ptags += "[DEF]";
-        if (fx.type == StatusEffect::Type::DefendingHeavy) ptags += "[ESC]";
-        if (fx.type == StatusEffect::Type::AttackBoosted)  ptags += "[ATK+]";
-    }
-
-    int bottomRows = 4;  // sep + name/HP/MP + AP/tags + sep
-    if (showingArts) {
-        auto artsList = player.getAvailableArts();
-        bottomRows += 1 + static_cast<int>(artsList.size()) + 1;  // header + arts + hint
-    } else {
-        bottomRows += 3;  // action buttons
-        if (combat.getPhase() == CombatPhase::EnemyTurn || combat.isOver())
-            bottomRows += 1;
-    }
-    int br = std::max(0, rows - bottomRows);
-
-    // Log (derecha)
-    drawVSep(scr, halfW, 0, rows - 8);
-    int lr = 1;
-    scr.putStr(halfW + 2, lr++, "LOG", COL_WHITE, COL_BLACK, CELL_BOLD);
-    drawHSep(scr, halfW + 1, lr++, halfW - 1);
-    const auto& log = combat.getLog();
-    int logStart = std::max(0, static_cast<int>(log.size()) - (rows - 12));
-    for (int i = logStart; i < static_cast<int>(log.size()) && lr < br - 1; i++)
-        scr.putStr(halfW + 2, lr++, log[i], logColor(log[i]));
-
-    drawHSep(scr, 0, br++, cols);
-    // Cada campo empieza tras el anterior: un nombre largo no pisa los valores
-    int px = 1;
-    px += scr.putStr(px, br, player.getName() + " [" + className(player) + "]",
-                     COL_CYAN, COL_BLACK, CELL_BOLD) + 3;
-    Color phpc = hpColor(player.getHp(), player.getMaxHp());
-    px += scr.putStr(px, br, "HP: ", phpc, COL_BLACK, CELL_BOLD);
-    px += scr.putStr(px, br, std::to_string(player.getHp()) + "/" +
-                     std::to_string(player.getMaxHp()), phpc) + 3;
-    std::string mpLbl2 = player.getClass() == PlayerClass::Warrior ? "AG: " : "MP: ";
-    px += scr.putStr(px, br, mpLbl2, COL_CYAN, COL_BLACK, CELL_BOLD);
-    scr.putStr(px, br++, std::to_string(player.getMana()) + "/" +
-               std::to_string(player.getMaxMana()), COL_CYAN);
-    if (!ptags.empty()) apStr += "  " + ptags;
-    scr.putStr(1, br++, apStr, COL_YELLOW);
+    std::string ptags = statusTags(combat.getPlayerEffects());
+    if (!ptags.empty()) apStr += "   " + ptags;
+    scr.putStr(1, br++, fitText(apStr, cols - 2), COL_YELLOW);
     drawHSep(scr, 0, br++, cols);
 
     if (!showingArts) {
-        std::string mpCost = player.getClass() == PlayerClass::Warrior ? "AG" : "MP";
+        scr.putStr(1, br++, "ACCIONES  W/S/A/D+ENTER  |  1-7 atajos  |  TAB objetivo  |  SPACE fin turno",
+                   COL_GRAY, COL_BLACK, CELL_DIM);
         int lootPct = combat.getLootChance();
-        struct Action { std::string label; Color c; uint8_t fl; };
-        const Action actions[9] = {
-            { "[1] Atacar  1PA", ap >= 1 ? COL_WHITE : COL_GRAY, 0 },
-            { "[2] At.Fuerte  2PA 8" + mpCost,
-              ap >= 2 && player.getMana() >= 8 ? COL_WHITE : COL_GRAY, 0 },
-            { "[3] Habilidades", COL_WHITE, 0 },
-            { "[4] Defender  1PA", ap >= 1 ? COL_WHITE : COL_GRAY, 0 },
+        struct Action { std::string label; Color color; bool enabled; };
+        const Action actions[7] = {
+            { "[1] Atacar  1PA", COL_WHITE, ap >= 1 },
+            { "[2] At.Fuerte  2PA 8" + mpUnit, COL_WHITE,
+              ap >= 2 && player.getMana() >= 8 },
+            { "[3] Habilidades", COL_WHITE, true },
+            { "[4] Defender  1PA", COL_WHITE, ap >= 1 },
             { "[5] Poción (" + std::to_string(player.countHpPotions()) + ")  1PA",
-              player.countHpPotions() > 0 && ap >= 1 ? COL_CYAN : COL_GRAY, 0 },
-            { "[6] Huir  3PA", ap >= 3 ? COL_WHITE : COL_GRAY, 0 },
+              COL_CYAN, player.countHpPotions() > 0 && ap >= 1 },
+            { "[6] Huir  3PA", COL_WHITE, ap >= 3 },
             { "[7] Saquear (" + std::to_string(lootPct) + "%)  1PA",
-              (ap >= 1 && lootPct > 0) ? COL_WHITE : COL_GRAY, 0 },
-            { "[SPACE] Fin turno", COL_WHITE, 0 },
-            { "[TAB] Cambiar objetivo", COL_GRAY, CELL_DIM },
+              COL_WHITE, ap >= 1 && lootPct > 0 },
         };
-        // Columnas tan anchas como la acción más larga; si no caben tres, se
-        // reparten en tercios de pantalla como antes
-        int colW = 0;
-        for (const auto& a : actions) colW = std::max(colW, utf8Len(a.label) + 3);
-        if (1 + 3 * colW > cols) colW = cols / 3;
-        for (int i = 0; i < 9; i++) {
-            const auto& a = actions[i];
-            scr.putStr(1 + (i % 3) * colW, br, fitText(a.label, colW - 1), a.c, COL_BLACK, a.fl);
-            if (i % 3 == 2) br++;
+        int colW = std::max(18, (cols - 2) / 3);
+        for (int i = 0; i < 7; i++) {
+            bool sel = (i == actionSelection);
+            Color c = actions[i].enabled ? (sel ? COL_YELLOW : actions[i].color) : COL_DK_GRAY;
+            uint8_t fl = sel ? CELL_INVERTED : 0;
+            std::string cell = fitText(actions[i].label, colW - 1);
+            if (sel) cell = padRight(cell, colW - 1);
+            scr.putStr(1 + (i % 3) * colW, br + i / 3, cell, c, COL_BLACK, fl);
         }
+        br += 3;
         if (combat.getPhase() == CombatPhase::EnemyTurn)
             drawCentered(scr, br, 0, cols, "~~ Turno del enemigo ~~", COL_CYAN, CELL_BOLD);
-        if (combat.isOver()) {
-            const char* msg = combat.playerWon()
-                ? "VICTORIA!  Cualquier tecla para continuar"
-                : "DERROTA!   Cualquier tecla para continuar";
-            drawCentered(scr, br, 0, cols, msg, COL_YELLOW, CELL_BOLD);
-        }
+        else if (combat.isOver())
+            drawCentered(scr, br, 0, cols,
+                         combat.playerWon() ? "VICTORIA!  Cualquier tecla para continuar"
+                                            : "DERROTA!   Cualquier tecla para continuar",
+                         COL_YELLOW, CELL_BOLD);
     } else {
-        scr.putStr(1, br++, "=== Habilidades ===  (ESC para volver)",
-                   COL_CYAN, COL_BLACK, CELL_BOLD);
+        std::vector<BoxLine> lines;
+        BoxLine title;
+        title.text = "HABILIDADES  (ESC volver)";
+        title.fg = COL_CYAN;
+        title.flags = CELL_BOLD;
+        lines.push_back(title);
         auto arts = player.getAvailableArts();
-        for (int i = 0; i < static_cast<int>(arts.size()); i++) {
+        int artStart = std::clamp(artSelection - artCount + 1, 0,
+                                  std::max(0, artTotal - artCount));
+        for (int k = 0; k < artCount; k++) {
+            int i = artStart + k;
             const auto& art = arts[i];
             bool canAfford = (ap >= art.apCost) && (player.getMana() >= art.manaCost);
             bool sel = (i == artSelection);
-            std::string mpUnit = player.getClass() == PlayerClass::Warrior ? "AG" : "MP";
             std::string line = "[" + std::to_string(i + 1) + "] " + art.label() +
-                "  " + std::to_string(art.apCost) + "PA  " +
-                std::to_string(art.manaCost) + mpUnit + "  " + art.description;
-            Color rc = canAfford ? COL_WHITE : COL_GRAY;
-            uint8_t rf = sel ? CELL_INVERTED : (canAfford ? 0 : CELL_DIM);
-            if (sel && canAfford) rc = COL_YELLOW;
-            scr.putStr(1, br++, line, rc, COL_BLACK, rf);
+                               "  " + std::to_string(art.apCost) + "PA  " +
+                               std::to_string(art.manaCost) + mpUnit + "  " + art.description;
+            BoxLine l;
+            l.text = line;
+            l.fg = sel ? (canAfford ? COL_YELLOW : COL_ORANGE)
+                       : (canAfford ? COL_WHITE : COL_DK_GRAY);
+            l.flags = sel ? CELL_INVERTED : (canAfford ? 0 : CELL_DIM);
+            lines.push_back(l);
         }
-        scr.putStr(1, br, "W/S ▲▼  |  ENTER confirmar",
-                   COL_GRAY, COL_BLACK, CELL_DIM);
+        BoxLine hint;
+        hint.text = "W/S elegir  |  ENTER usar  |  1-" + std::to_string(artTotal) +
+                    " atajo  |  ESC volver";
+        hint.fg = COL_DK_GRAY;
+        lines.push_back(hint);
+        drawFitBox(scr, br, lines, COL_CYAN, 40);
     }
 }
 

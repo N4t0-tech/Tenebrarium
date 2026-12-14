@@ -108,6 +108,7 @@ Game::Game()
       hudLayout_(HudLayout::Sidebar),
       combatShowingArts_(false),
       combatArtSelection_(0),
+      combatActionSelection_(0),
       combatFlashIdx_(-1),
       combatFlashEndTime_(0.0)
 {
@@ -1935,7 +1936,8 @@ void Game::render(TerminalScreen &scr)
             }
             int flashIdx = (GetTime() < combatFlashEndTime_) ? combatFlashIdx_ : -1;
             Renderer::drawCombat(scr, *combat_, *player_,
-                                 combatShowingArts_, combatArtSelection_, boss, flashIdx);
+                                 combatShowingArts_, combatArtSelection_, boss, flashIdx,
+                                 combatActionSelection_);
         }
         break;
     case GameState::Shop:
@@ -2084,6 +2086,7 @@ void Game::setState(GameState newState)
     {
         combatShowingArts_ = false;
         combatArtSelection_ = 0;
+        combatActionSelection_ = 0;
 
         // Instanciar el Enemy de combate a partir del WorldEnemy del mundo.
         // Si combatWorldEnemyIdx_ == -1 (caso raro/debug) se usan dos enemigos por defecto.
@@ -3404,6 +3407,13 @@ void Game::inputCombat(int key)
     if (!combat_)
         return;
 
+    auto strike = [&](auto&& action) {
+        int target = combat_->getCurrentTarget();
+        action();
+        combatFlashIdx_ = target;
+        combatFlashEndTime_ = GetTime() + 0.25;
+    };
+
     // If combat is over, any key returns to exploration or game over
     if (combat_->isOver())
     {
@@ -3453,20 +3463,17 @@ void Game::inputCombat(int key)
             navV(key, combatArtSelection_, n);
             Sfx::play(SfxId::MenuMove);
             break;
-        case '1': case '2': case '3': {
+        case '1': case '2': case '3': case '4': case '5':
+        case '6': case '7': case '8': case '9': {
             int idx = key - '1';
             if (idx < n) {
-                combat_->doArt(idx);
-                combatFlashIdx_ = combat_->getCurrentTarget();
-                combatFlashEndTime_ = GetTime() + 0.25;
+                strike([&] { combat_->doArt(idx); });
                 combatShowingArts_ = false;
             }
             break;
         }
         case '\n':
-            combat_->doArt(combatArtSelection_);
-            combatFlashIdx_ = combat_->getCurrentTarget();
-            combatFlashEndTime_ = GetTime() + 0.25;
+            strike([&] { combat_->doArt(combatArtSelection_); });
             combatShowingArts_ = false;
             break;
         case 27: // ESC
@@ -3477,37 +3484,49 @@ void Game::inputCombat(int key)
         return;
     }
 
-    // Main action menu
+    auto executeAction = [&](int action) {
+        switch (action) {
+        case 0: strike([&] { combat_->doAttack(); }); break;
+        case 1: strike([&] { combat_->doHeavyAttack(); }); break;
+        case 2:
+            Sfx::play(SfxId::MenuSelect);
+            combatShowingArts_ = true;
+            combatArtSelection_ = 0;
+            break;
+        case 3: combat_->doDefend(); break;
+        case 4: combat_->doUseItem(); break;
+        case 5: combat_->doFlee(); break;
+        case 6: strike([&] { combat_->doLoot(); }); break;
+        default: break;
+        }
+    };
+
     switch (key)
     {
-    case '1':
-        combat_->doAttack();
-        combatFlashIdx_ = combat_->getCurrentTarget();
-        combatFlashEndTime_ = GetTime() + 0.25;
+    case 'w':
+        { int c = combatActionSelection_ % 3, up = combatActionSelection_ - 3;
+          combatActionSelection_ = up >= 0 ? up : c + 3 * ((6 - c) / 3); }
+        Sfx::play(SfxId::MenuMove);
         break;
-    case '2':
-        combat_->doHeavyAttack();
-        combatFlashIdx_ = combat_->getCurrentTarget();
-        combatFlashEndTime_ = GetTime() + 0.25;
+    case 's':
+        { int down = combatActionSelection_ + 3;
+          combatActionSelection_ = down < 7 ? down : combatActionSelection_ % 3; }
+        Sfx::play(SfxId::MenuMove);
         break;
-    case '3':
-        Sfx::play(SfxId::MenuSelect);
-        combatShowingArts_ = true;
-        combatArtSelection_ = 0;
+    case 'a':
+        combatActionSelection_ = (combatActionSelection_ + 6) % 7;
+        Sfx::play(SfxId::MenuMove);
         break;
-    case '4':
-        combat_->doDefend();
+    case 'd':
+        combatActionSelection_ = (combatActionSelection_ + 1) % 7;
+        Sfx::play(SfxId::MenuMove);
         break;
-    case '5':
-        combat_->doUseItem();
+    case '\n':
+        executeAction(combatActionSelection_);
         break;
-    case '6':
-        combat_->doFlee();
-        break;
-    case '7':
-        combat_->doLoot();
-        combatFlashIdx_ = combat_->getCurrentTarget();
-        combatFlashEndTime_ = GetTime() + 0.25;
+    case '1': case '2': case '3': case '4':
+    case '5': case '6': case '7':
+        executeAction(key - '1');
         break;
     case ' ':
         combat_->doEndTurn();

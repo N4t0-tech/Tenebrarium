@@ -70,6 +70,7 @@ private:
     double       villageMessageEndTime_{0.0};
     bool                           combatShowingArts_;  // true = submenú de habilidades abierto
     int                            combatArtSelection_;
+    int                            combatActionSelection_;
     // Flash visual al impactar: índice del enemigo que parpadea y hasta cuándo
     int                            combatFlashIdx_;
     double                         combatFlashEndTime_;
