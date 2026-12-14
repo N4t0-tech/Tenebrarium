@@ -14,6 +14,7 @@
 #include "world/Dungeon.hpp"
 #include "world/Village.hpp"
 #include "world/DayCycle.hpp"
+#include "ui/CrtProfile.hpp"
 #include "ui/HudLayout.hpp"
 #include "ui/TerminalScreen.hpp"
 #include "quests/Quest.hpp"
@@ -81,7 +82,8 @@ private:
 
     int  mapZoom_{1};
     int  scrollTick_{0};
-    bool shaderEnabled_{true};
+    CrtMode    crtMode_{CrtMode::Suave};
+    CrtProfile crtProfile_ = crtProfileFor(CrtMode::Suave);
     bool arrowMovement_{false};   // true: moverse con las flechas en lugar de WASD
     bool fullscreen_{false};
     bool wasFullscreen_{false};

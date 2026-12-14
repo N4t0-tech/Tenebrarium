@@ -28,6 +28,17 @@ static inline void navV(int key, int& sel, int n) {
     if (key == 's') sel = (sel + 1) % n;
 }
 
+static CrtMode nextCrtMode(CrtMode mode, int dir) {
+    static constexpr CrtMode modes[] = {
+        CrtMode::Off, CrtMode::Captura, CrtMode::Suave, CrtMode::Clasico
+    };
+    int idx = 0;
+    for (int i = 0; i < 4; ++i)
+        if (mode == modes[i]) { idx = i; break; }
+    idx = (idx + dir + 4) % 4;
+    return modes[idx];
+}
+
 // Sonido genérico de menú; las acciones con sonido propio (combate, tienda,
 // inventario) se excluyen para no solaparse.
 static void menuSfx(GameState st, MenuPhase phase, bool villageMenuOpen, int key) {
@@ -370,7 +381,11 @@ static constexpr int kPadX = 1;
 
     // Shader CRT
     Shader crtShader = LoadShader(0, (assetsDir() + "shaders/crt.frag").c_str());
-    int resLoc = GetShaderLocation(crtShader, "resolution");
+    int brightLoc = GetShaderLocation(crtShader, "brightness");
+    int vignetteLoc = GetShaderLocation(crtShader, "vignetteStrength");
+    int scanlinesLoc = GetShaderLocation(crtShader, "scanlineStrength");
+    int curvatureLoc = GetShaderLocation(crtShader, "curvature");
+    int scanlineFreqLoc = GetShaderLocation(crtShader, "scanlineFreq");
 
     // Atlas CP437 para los retratos con caracteres: el png es blanco sobre negro y el negro pasa a transparente
     Texture2D cp437Atlas{};
@@ -437,10 +452,6 @@ static constexpr int kPadX = 1;
             wasFullscreen_ = fullscreen_;
         }
 
-        // Actualizar uniform de resolución (tamaño del RenderTexture dinámico)
-        float res[2] = {(float)rtW, (float)rtH};
-        SetShaderValue(crtShader, resLoc, res, SHADER_UNIFORM_VEC2);
-
         // Escalar fontSize para mantener ~kTargetCols × kTargetRows
         float cellWideal = (float)screenW / (kTargetCols + 2 * kPadX);
         float cellHideal = (float)screenH / (kTargetRows + 2 * kPadY);
@@ -454,6 +465,13 @@ static constexpr int kPadX = 1;
         Vector2 gs = MeasureTextEx(font, "M", (float)fontSize, 0);
         int cellW = static_cast<int>(gs.x);
         int cellH = static_cast<int>(gs.y);
+
+        float scanlineFreq = (float)screenH / std::max(2.0f, (float)cellH / 3.0f);
+        SetShaderValue(crtShader, brightLoc, &crtProfile_.brightness, SHADER_UNIFORM_FLOAT);
+        SetShaderValue(crtShader, vignetteLoc, &crtProfile_.vignette, SHADER_UNIFORM_FLOAT);
+        SetShaderValue(crtShader, scanlinesLoc, &crtProfile_.scanlines, SHADER_UNIFORM_FLOAT);
+        SetShaderValue(crtShader, curvatureLoc, &crtProfile_.curvature, SHADER_UNIFORM_FLOAT);
+        SetShaderValue(crtShader, scanlineFreqLoc, &scanlineFreq, SHADER_UNIFORM_FLOAT);
 
         int offX = kPadX * cellW;
         int offY = kPadY * cellH;
@@ -628,15 +646,7 @@ static constexpr int kPadX = 1;
         shovelDigging_ = false;
     }
 
-    BeginDrawing();
-    ClearBackground(BLACK);
-    if (shaderEnabled_) BeginShaderMode(crtShader);
-    DrawTexturePro(
-        renderTarget.texture,
-        {0, 0, (float)rtW, -(float)rtH},
-        {shakeX, shakeY, (float)screenW, (float)screenH},
-        {0, 0}, 0.0f, WHITE);
-    if (shaderEnabled_) EndShaderMode();
+    BeginTextureMode(renderTarget);
 
         // 3) Destello de explosión (bomba, trampa o impacto de hechizo)
         const MapViewport& vp = mapViewport_;
@@ -824,6 +834,17 @@ static constexpr int kPadX = 1;
             DrawRectangle(0, 0, screenW, screenH, {139, 90, 43, alpha});
         }
 
+        EndTextureMode();
+
+        BeginDrawing();
+        ClearBackground(BLACK);
+        if (crtMode_ != CrtMode::Off) BeginShaderMode(crtShader);
+        DrawTexturePro(
+            renderTarget.texture,
+            {0, 0, (float)rtW, -(float)rtH},
+            {shakeX, shakeY, (float)screenW, (float)screenH},
+            {0, 0}, 0.0f, WHITE);
+        if (crtMode_ != CrtMode::Off) EndShaderMode();
         EndDrawing();
     }
 
@@ -1467,8 +1488,9 @@ void Game::inputCredits(int key)
 
 void Game::inputSettings(int key)
 {
-    static constexpr int n = 6;
-    static constexpr int kVolumeRow = 4;
+    static constexpr int n = 10;
+    static constexpr int kModeRow = 2;
+    static constexpr int kEffectsRow = 8;
     switch (key)
     {
     case 'w':
@@ -1479,15 +1501,39 @@ void Game::inputSettings(int key)
         break;
     case 'a':
     case 'd':
-        if (settingsSelection_ == kVolumeRow) {
-            Sfx::setVolume(Sfx::volume() + (key == 'd' ? 10 : -10));
+    {
+        int dir = (key == 'd') ? 1 : -1;
+        if (settingsSelection_ == kModeRow) {
+            crtMode_ = nextCrtMode(crtMode_, dir);
+            crtProfile_ = crtProfileFor(crtMode_);
+            saveSettings();
+            Sfx::play(SfxId::MenuMove);
+        } else if (settingsSelection_ >= 3 && settingsSelection_ <= 6) {
+            float CrtProfile::* field = nullptr;
+            float step = 0.05f;
+            switch (settingsSelection_) {
+            case 3: field = &CrtProfile::brightness; break;
+            case 4: field = &CrtProfile::vignette; break;
+            case 5: field = &CrtProfile::scanlines; step = 0.005f; break;
+            case 6: field = &CrtProfile::curvature; break;
+            }
+            if (field) {
+                crtProfile_.*field += dir * step;
+                clampCrtProfile(crtProfile_);
+                crtMode_ = CrtMode::Personalizado;
+                saveSettings();
+            }
+            Sfx::play(SfxId::MenuMove);
+        } else if (settingsSelection_ == kEffectsRow) {
+            Sfx::setVolume(Sfx::volume() + dir * 10);
             saveSettings();
             Sfx::play(SfxId::MenuMove);
         } else {
             Sfx::play(SfxId::MenuMove);
-            settingsSelection_ = (settingsSelection_ + (key == 'd' ? 1 : n - 1)) % n;
+            settingsSelection_ = (settingsSelection_ + dir + n) % n;
         }
         break;
+    }
     case '\n':
     case ' ':
         if (settingsSelection_ == 0) {
@@ -1495,13 +1541,14 @@ void Game::inputSettings(int key)
             saveSettings();
         } else if (settingsSelection_ == 1) {
             changeZoom(mapZoom_ == 3 ? -2 : +1);
-        } else if (settingsSelection_ == 2) {
-            shaderEnabled_ = !shaderEnabled_;
+        } else if (settingsSelection_ == kModeRow) {
+            crtMode_ = nextCrtMode(crtMode_, 1);
+            crtProfile_ = crtProfileFor(crtMode_);
             saveSettings();
-        } else if (settingsSelection_ == 3) {
+        } else if (settingsSelection_ == 7) {
             arrowMovement_ = !arrowMovement_;
             saveSettings();
-        } else if (settingsSelection_ == kVolumeRow) {
+        } else if (settingsSelection_ == kEffectsRow) {
             Sfx::setVolume(Sfx::volume() >= 100 ? 0 : Sfx::volume() + 10);
             saveSettings();
         } else {
@@ -1814,8 +1861,8 @@ void Game::render(TerminalScreen &scr)
             Renderer::drawHudSelect(scr, hudSelection_);
             break;
         case MenuPhase::Settings:
-            Renderer::drawSettings(scr, settingsSelection_, hudLayout_, mapZoom_, shaderEnabled_,
-                                   arrowMovement_, Sfx::volume());
+            Renderer::drawSettings(scr, settingsSelection_, hudLayout_, mapZoom_, crtMode_,
+                                   crtProfile_, arrowMovement_, Sfx::volume());
             break;
         }
         break;
@@ -2971,13 +3018,15 @@ bool Game::screenToMap(Vector2 px, Position& out) const
     if (!dungeon_) return false;
     const MapViewport& vp = mapViewport_;
     int sw = GetScreenWidth(), sh = GetScreenHeight();
-    if (shaderEnabled_ && sw > 0 && sh > 0) {
+    if (crtMode_ != CrtMode::Off && crtProfile_.curvature > 0.0f && sw > 0 && sh > 0) {
         // El shader CRT muestrea la textura en mix(uv, crtCurve(uv), 0.25);
         // se aplica lo mismo al mouse para apuntar a la casilla que se ve.
         float u = px.x / sw * 2.0f - 1.0f;
         float v = px.y / sh * 2.0f - 1.0f;
-        float cu = u + u * (std::abs(v) / 7.0f) * (std::abs(v) / 7.0f);
-        float cv = v + v * (std::abs(u) / 5.0f) * (std::abs(u) / 5.0f);
+        float ov = std::abs(v) / 7.0f * crtProfile_.curvature;
+        float ou = std::abs(u) / 5.0f * crtProfile_.curvature;
+        float cu = u + u * ov * ov;
+        float cv = v + v * ou * ou;
         u += (cu - u) * 0.25f;
         v += (cv - v) * 0.25f;
         px = { (u + 1.0f) * 0.5f * sw, (v + 1.0f) * 0.5f * sh };
@@ -3483,7 +3532,11 @@ void Game::saveSettings() const {
     if (f) {
         f << "mapZoom=" << mapZoom_ << "\n";
         f << "hudLayout=" << static_cast<int>(hudLayout_) << "\n";
-        f << "shaderEnabled=" << static_cast<int>(shaderEnabled_) << "\n";
+        f << "crtMode=" << static_cast<int>(crtMode_) << "\n";
+        f << "crtBrightness=" << crtProfile_.brightness << "\n";
+        f << "crtVignette=" << crtProfile_.vignette << "\n";
+        f << "crtScanlines=" << crtProfile_.scanlines << "\n";
+        f << "crtCurvature=" << crtProfile_.curvature << "\n";
         f << "fullscreen=" << static_cast<int>(fullscreen_) << "\n";
         f << "arrowMovement=" << static_cast<int>(arrowMovement_) << "\n";
         f << "sfxVolume=" << Sfx::volume() << "\n";
@@ -3493,6 +3546,8 @@ void Game::saveSettings() const {
 void Game::loadSettings() {
     std::ifstream f(std::string(GetApplicationDirectory()) + "saves/settings.dat");
     std::string line;
+    bool hasCrtMode = false;
+    bool legacyShaderEnabled = true;
     while (std::getline(f, line)) {
         if (line.rfind("mapZoom=", 0) == 0) {
             try { mapZoom_ = std::clamp(std::stoi(line.substr(8)), 1, 3); }
@@ -3501,7 +3556,27 @@ void Game::loadSettings() {
             try { hudLayout_ = static_cast<HudLayout>(std::stoi(line.substr(10))); }
             catch (...) {}
         } else if (line.rfind("shaderEnabled=", 0) == 0) {
-            try { shaderEnabled_ = std::stoi(line.substr(14)) != 0; }
+            try { legacyShaderEnabled = std::stoi(line.substr(14)) != 0; }
+            catch (...) {}
+        } else if (line.rfind("crtMode=", 0) == 0) {
+            try {
+                int m = std::stoi(line.substr(8));
+                if (m >= 0 && m <= 4) {
+                    crtMode_ = static_cast<CrtMode>(m);
+                    hasCrtMode = true;
+                }
+            } catch (...) {}
+        } else if (line.rfind("crtBrightness=", 0) == 0) {
+            try { crtProfile_.brightness = std::stof(line.substr(14)); }
+            catch (...) {}
+        } else if (line.rfind("crtVignette=", 0) == 0) {
+            try { crtProfile_.vignette = std::stof(line.substr(12)); }
+            catch (...) {}
+        } else if (line.rfind("crtScanlines=", 0) == 0) {
+            try { crtProfile_.scanlines = std::stof(line.substr(13)); }
+            catch (...) {}
+        } else if (line.rfind("crtCurvature=", 0) == 0) {
+            try { crtProfile_.curvature = std::stof(line.substr(13)); }
             catch (...) {}
         } else if (line.rfind("fullscreen=", 0) == 0) {
             try { fullscreen_ = std::stoi(line.substr(11)) != 0; }
@@ -3514,6 +3589,11 @@ void Game::loadSettings() {
             catch (...) {}
         }
     }
+    if (!hasCrtMode) {
+        crtMode_ = legacyShaderEnabled ? CrtMode::Suave : CrtMode::Off;
+        crtProfile_ = crtProfileFor(crtMode_);
+    }
+    clampCrtProfile(crtProfile_);
 }
 
 void Game::showMessage(const std::string& msg, double duration) {

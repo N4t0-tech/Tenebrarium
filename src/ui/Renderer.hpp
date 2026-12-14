@@ -8,6 +8,7 @@
 // Para agregar una pantalla nueva: agregar método drawXxx() aquí, implementarlo en Renderer.cpp
 // y llamarlo desde Game::render() en el case correspondiente.
 
+#include "ui/CrtProfile.hpp"
 #include "ui/TerminalScreen.hpp"
 #include "world/Map.hpp"
 #include "world/Village.hpp"
@@ -37,7 +38,8 @@ public:
                               int tierCursor, int choiceCursor);
     static void drawHudSelect(TerminalScreen& scr, int selection);
     static void drawSettings(TerminalScreen& scr, int selection, HudLayout hud,
-                             int mapZoom, bool shaderOn, bool arrowMovement, int sfxVolume);
+                             int mapZoom, CrtMode crtMode, const CrtProfile& crtProfile,
+                             bool arrowMovement, int sfxVolume);
 
     // ── Pantallas de juego ───────────────────────────────────────────────────
     static void drawExploration(TerminalScreen& scr, const Map& map,
@@ -76,13 +78,15 @@ public:
                                 const Player& player, int incursions, int trainingTab = 0);
 
 private:
-    // Línea de una ventana auto-ajustable (drawFitBox). sep dibuja ╠═╣.
+    // Línea de una ventana auto-ajustable (drawFitBox). sep dibuja ╠═╣,
+    // header dibuja una cabecera de sección dentro del borde.
     struct BoxLine {
         std::string text;
         Color       fg     = WHITE;
         uint8_t     flags  = 0;
         bool        sep    = false;
         bool        center = false;
+        bool        header = false;
         static BoxLine separator() { BoxLine l; l.sep = true; return l; }
     };
     // Ventana centrada en horizontal cuyo ancho se ajusta a la línea más larga,

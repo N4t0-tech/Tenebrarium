@@ -1044,49 +1044,75 @@ void Renderer::drawHudSelect(TerminalScreen& scr, int selection) {
 // ─── drawSettings ──────────────────────────────────────────────────────────────
 
 void Renderer::drawSettings(TerminalScreen& scr, int selection, HudLayout hud,
-                            int mapZoom, bool shaderOn, bool arrowMovement, int sfxVolume) {
+                            int mapZoom, CrtMode crtMode, const CrtProfile& crtProfile,
+                            bool arrowMovement, int sfxVolume) {
     int cy = scr.rows() / 2;
-    drawCentered(scr, cy - 6, 0, scr.cols(), "T E N E B R A R I U M",
+    drawCentered(scr, cy - 11, 0, scr.cols(), "T E N E B R A R I U M",
                  COL_CYAN, CELL_BOLD);
-    drawCentered(scr, cy - 4, 0, scr.cols(), "Configuración", COL_WHITE);
+    drawCentered(scr, cy - 10, 0, scr.cols(), "Configuración", COL_WHITE);
 
-    struct Setting {
-        const char* label;
-        const char* value;
+    static const char* kModeNames[] = {
+        "Off", "Captura", "Suave", "Clasico", "Personalizado"
     };
-
     const char* hudVal = (hud == HudLayout::Sidebar) ? "Panel lateral" : "Barra inferior";
     const char* zoomVal = (mapZoom == 1) ? "1x" : (mapZoom == 2) ? "2x" : "3x";
-    const char* shaderVal = shaderOn ? "On" : "Off";
+    const char* modeVal = kModeNames[static_cast<int>(crtMode)];
     const char* moveVal = arrowMovement ? "Flechas" : "WASD";
+    char brightBuf[16], vigBuf[16], scanBuf[16], curveBuf[16];
+    std::snprintf(brightBuf, sizeof(brightBuf), "%.2fx", crtProfile.brightness);
+    std::snprintf(vigBuf, sizeof(vigBuf), "%.0f%%", crtProfile.vignette * 100.0f);
+    std::snprintf(scanBuf, sizeof(scanBuf), "%.1f%%", crtProfile.scanlines * 100.0f);
+    std::snprintf(curveBuf, sizeof(curveBuf), "%.0f%%", crtProfile.curvature * 100.0f);
     std::string sfxStr  = "◄ " + std::string(sfxVolume / 10, '|') + std::string(10 - sfxVolume / 10, '.')
                         + (sfxVolume == 0 ? " Off" : " " + std::to_string(sfxVolume) + "%") + " ►";
 
-    Setting items[] = {
-        {"Estilo HUD",   hudVal},
-        {"Zoom Mapa",    zoomVal},
-        {"Shader CRT",   shaderVal},
-        {"Movimiento",   moveVal},
-        {"Efectos",      sfxStr.c_str()},
-        {"Volver",       ""},
+    static const char* kLabels[] = {
+        "Estilo HUD", "Zoom Mapa", "Perfil CRT", "Brillo", "Viñeta",
+        "Scanlines", "Curvatura", "Movimiento", "Efectos", "Volver"
     };
-
+    const char* kValues[] = {
+        hudVal, zoomVal, modeVal, brightBuf, vigBuf,
+        scanBuf, curveBuf, moveVal, sfxStr.c_str(), ""
+    };
     int labelW = 0;
-    for (const auto& it : items) labelW = std::max(labelW, utf8Len(it.label));
+    for (const char* label : kLabels) labelW = std::max(labelW, utf8Len(label));
+
     std::vector<BoxLine> lines;
-    for (int i = 0; i < (int)std::size(items); i++) {
-        bool sel = (i == selection);
-        std::string line = std::string(items[i].label);
-        if (items[i].value[0] != '\0')
-            line += std::string(labelW - utf8Len(items[i].label) + 4, ' ') +
-                    "[" + items[i].value + "]";
+    int itemIndex = 0;
+    auto addItem = [&](int i) {
+        bool sel = (itemIndex++ == selection);
+        std::string line = kLabels[i];
+        if (kValues[i][0] != '\0')
+            line += std::string(labelW - utf8Len(kLabels[i]) + 4, ' ') +
+                    "[" + kValues[i] + "]";
         lines.push_back({ line, sel ? COL_YELLOW : COL_WHITE,
                           static_cast<uint8_t>(sel ? (CELL_BOLD | CELL_INVERTED) : 0) });
-    }
-    drawFitBox(scr, cy - 2, lines, COL_GRAY, 34);
+    };
+    auto addSection = [&](const char* title) {
+        BoxLine h;
+        h.text = title;
+        h.fg = COL_DK_GRAY;
+        h.flags = CELL_BOLD;
+        h.header = true;
+        lines.push_back(h);
+    };
 
-    drawCentered(scr, cy + 7, 0, scr.cols(),
-                 "W/S ▲▼ navegar  |  ENTER cambiar  |  A/D ◄► volumen  |  ESC volver",
+    addSection("General");
+    addItem(0);
+    addItem(1);
+    addSection("Shader CRT");
+    for (int i = 2; i <= 6; ++i) addItem(i);
+    addSection("Controles");
+    addItem(7);
+    addSection("Audio");
+    addItem(8);
+    lines.push_back(BoxLine::separator());
+    addItem(9);
+
+    drawFitBox(scr, cy - 8, lines, COL_GRAY, 34);
+
+    drawCentered(scr, cy + 10, 0, scr.cols(),
+                 "W/S ▲▼ navegar  |  ENTER perfil  |  A/D ◄► ajustar  |  ESC volver",
                  COL_GRAY, CELL_DIM);
 }
 
@@ -2024,6 +2050,15 @@ void Renderer::drawFitBox(TerminalScreen& scr, int row,
             for (int x = 1; x < w - 1; x++)
                 scr.put(bx + x, r, 0x2550, border);
             scr.put(bx, r, 0x2560, border);
+            scr.put(bx + w - 1, r, 0x2563, border);
+            continue;
+        }
+        if (l.header) {
+            scr.put(bx, r, 0x2560, border);
+            scr.putStr(bx + 2, r, l.text, l.fg, COL_BLACK, l.flags);
+            int used = 2 + utf8Len(l.text) + 1;
+            for (int x = used; x < w - 1; ++x)
+                scr.put(bx + x, r, 0x2550, border);
             scr.put(bx + w - 1, r, 0x2563, border);
             continue;
         }

@@ -4,14 +4,18 @@ in vec2 fragTexCoord;
 in vec4 fragColor;
 
 uniform sampler2D texture0;
-uniform vec2 resolution;
+uniform float brightness;
+uniform float vignetteStrength;
+uniform float scanlineStrength;
+uniform float curvature;
+uniform float scanlineFreq;
 
 out vec4 finalColor;
 
 // Barrel distortion para simular curvatura de tubo CRT
 vec2 crtCurve(vec2 uv) {
     uv = uv * 2.0 - 1.0;
-    vec2 offset = abs(uv.yx) / vec2(7.0, 5.0);
+    vec2 offset = abs(uv.yx) / vec2(7.0, 5.0) * curvature;
     uv = uv + uv * offset * offset;
     return uv * 0.5 + 0.5;
 }
@@ -20,7 +24,8 @@ void main() {
     vec2 curved = crtCurve(fragTexCoord);
 
     // Las esquinas fuera de la curva → negro
-    if (curved.x < 0.0 || curved.x > 1.0 || curved.y < 0.0 || curved.y > 1.0) {
+    if (curvature > 0.001 && (curved.x < 0.0 || curved.x > 1.0 ||
+                              curved.y < 0.0 || curved.y > 1.0)) {
         finalColor = vec4(0.0, 0.0, 0.0, 1.0);
         return;
     }
@@ -29,16 +34,16 @@ void main() {
     vec2 sampleUv = mix(fragTexCoord, curved, 0.25);
     vec4 color = texture(texture0, sampleUv);
 
-    // Scanlines usando la UV curva para dar sensación CRT
-    float scanline = sin(curved.y * resolution.y * 3.14159) * 0.03;
+    // Scanlines en espacio de celda: la frecuencia llega desde C++ para que no
+    // aparezca muaré al reescalar la ventana o la captura
+    float scanline = sin(curved.y * scanlineFreq * 6.2831853) * scanlineStrength;
     color.rgb -= scanline;
 
-    // Viñeta usando la UV curva → oscurece los bordes como pantalla curva
+    // Viñeta suave: el borde nunca baja del 75% y su intensidad es ajustable
     vec2 vig = curved * (1.0 - curved.yx);
-    float vignette = pow(vig.x * vig.y * 12.0, 0.3);
-    // Reducir oscurecimiento en el borde inferior
-    vignette = mix(vignette, 0.3, curved.y * 0.30);
-    color.rgb *= vignette;
+    float falloff = pow(clamp(vig.x * vig.y * 16.0, 0.0, 1.0), 0.25);
+    color.rgb *= mix(1.0, mix(0.75, 1.0, falloff), vignetteStrength);
+    color.rgb *= brightness;
 
     finalColor = color * fragColor;
 }
