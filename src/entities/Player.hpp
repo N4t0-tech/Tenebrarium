@@ -15,8 +15,7 @@ enum class PlayerClass {
     Warrior,   // alta vida y defensa, artes de cuerpo a cuerpo
     Mage,      // baja vida, mucho mana, artes de área y control
     Ranger,    // equilibrado, artes de DoT y múltiples golpes (Arquera en UI)
-    Halley,    // clase secreta — Creador del Tenebrarium
-    Nato,      // clase secreta — Equilibrio del Tenebrarium
+    Nato = 4,  // clase secreta; conserva su valor para no romper guardados antiguos
 };
 
 class Player : public Entity {

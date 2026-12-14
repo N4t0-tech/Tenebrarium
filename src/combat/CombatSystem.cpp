@@ -115,10 +115,6 @@ void CombatSystem::doArt(int idx) {
         return;
     }
     Sfx::play(artSelf_ ? SfxId::Buff : SfxId::Spell);
-    if (art.effect != ArtEffect::Paradoja) {
-        lastArt_    = art.effect;
-        hasLastArt_ = true;
-    }
 
     currentAp_ -= art.apCost;
     checkCombatOver();
@@ -635,7 +631,6 @@ bool CombatSystem::resolveArt(ArtEffect effect) {
             case ArtEffect::EscudoArcano:  case ArtEffect::UltimoBastion:
             case ArtEffect::Sombra:        case ArtEffect::Bendicion:
             case ArtEffect::Genesis:       case ArtEffect::MundoNuevo:
-            case ArtEffect::Paradoja:
                 return true;
             default:
                 return false;
@@ -850,80 +845,6 @@ bool CombatSystem::resolveArt(ArtEffect effect) {
             break;
         }
 
-        // ─── Halley ──────────────────────────────────────────────────────────
-        case ArtEffect::DistorsionTemporal: {
-            int lost = stun(ti, 10, 1);
-            logMessage("Distorsión Temporal! " + target->getName()
-                       + (lost == 1 ? " pierde 1 PA (resiste)." : " pierde todos sus PA."));
-            break;
-        }
-        case ArtEffect::VinculoEterno: {
-            int dmg = single(mitigate(power, enemyDefense(ti)));
-            int heal = dmg * 3 / 2;
-            player_.heal(heal);
-            logMessage("Vínculo Eterno! " + ts(dmg) + " daño, recuperas " + ts(heal) + " HP.");
-            break;
-        }
-        case ArtEffect::JuicioFinal: {
-            int dmg = single(std::max(1, power * 2));
-            logMessage("Juicio Final! " + ts(dmg) + " daño imparable.");
-            break;
-        }
-        case ArtEffect::AbsorbVida: {
-            int pct    = ranked(target->isBoss() ? 10 : 30);
-            int stolen = single(std::max(1, target->getHp() * pct / 100));
-            player_.heal(stolen);
-            logMessage("Absorber Vida! Robas " + ts(stolen) + " HP a " + target->getName() + ".");
-            break;
-        }
-        case ArtEffect::CampoEquilibrio: {
-            int avg  = (player_.getHp() + target->getHp()) / 2;
-            int diff = avg - player_.getHp();
-            int enemyDmg = std::max(0, target->getHp() - avg);
-            // Los jefes resisten: como mucho pierden el 15% de su vida actual
-            // y la curación no supera lo que se les quita
-            if (target->isBoss()) {
-                enemyDmg = std::min(enemyDmg, target->getHp() * 15 / 100);
-                if (diff > 0) diff = std::min(diff, enemyDmg);
-            }
-            if (diff > 0) player_.heal(diff);
-            else          hurtPlayer(-diff);
-            if (enemyDmg > 0) target->takeDamageRaw(enemyDmg);
-            if (target->isBoss())
-                logMessage("Campo de Equilibrio! " + target->getName() + " resiste: pierde " +
-                           ts(enemyDmg) + " HP.");
-            else
-                logMessage("Campo de Equilibrio! Vuestras vidas se igualan en " + ts(avg) + ".");
-            break;
-        }
-        case ArtEffect::ColapsoDimensional: {
-            int dmg = single(std::max(1, static_cast<int>(power * 1.5f)));
-            int pct = ranked(30);
-            addEnemyEffect(ti, T::Sundered, 3, pct);
-            addEnemyEffect(ti, T::Weakened, 3, pct);
-            logMessage("Colapso Dimensional! " + ts(dmg) + " daño; " + target->getName()
-                       + " pierde " + ts(pct) + "% de ATK y DEF por 3 turnos.");
-            break;
-        }
-        case ArtEffect::DetenerTiempo: {
-            logMessage("Detener el Tiempo! Los enemigos se ralentizan.");
-            for (int i = 0; i < n; i++)
-                if (enemies_[i]->isAlive()) stun(i, 2, 1);
-            break;
-        }
-        case ArtEffect::Paradoja: {
-            if (!hasLastArt_) { logMessage("Paradoja: no hay habilidad que repetir."); return false; }
-            logMessage("Paradoja! El tiempo se repite...");
-            return resolveArt(lastArt_);
-        }
-        case ArtEffect::Sentencia: {
-            int missing = target->getMaxHp() - target->getHp();
-            int pct     = ranked(target->isBoss() ? 20 : 50);
-            int dmg     = single(std::max(1, missing * pct / 100 + power));
-            logMessage("Sentencia! " + ts(dmg) + " daño (castiga las heridas).");
-            break;
-        }
-
         // ─── Nato ────────────────────────────────────────────────────────────
         case ArtEffect::LluviaEstelar: {
             int dmg = std::max(1, static_cast<int>(power * 1.5f));
@@ -1017,7 +938,6 @@ bool CombatSystem::rollCritical() const {
     int chance = 15;
     switch (player_.getClass()) {
         case PlayerClass::Ranger:     chance = 20; break;
-        case PlayerClass::Halley:     chance = 18; break;
         case PlayerClass::Nato:       chance = 20; break;
         default: break;
     }

@@ -1549,8 +1549,7 @@ void Game::inputNameInput(int key)
         Sfx::play(playerName_.empty() ? SfxId::Denied : SfxId::KeyEnter);
         if (!playerName_.empty())
         {
-            secretEasterEgg_ = (playerName_ == "halley" || playerName_ == "nato"
-                                || playerName_ == "halley&nato");
+            secretEasterEgg_ = (playerName_ == "nato");
             classSelection_ = 0;
             classSelectCategory_ = 0;
             menuPhase_ = MenuPhase::ClassSelect;
@@ -1580,10 +1579,7 @@ void Game::inputNameInput(int key)
 void Game::inputClassSelect(int key)
 {
     if (secretEasterEgg_) {
-        // Modo secreto: A/D navega entre Halley y Nato
         switch (key) {
-        case 'a': classSelectCategory_ = 0; break;
-        case 'd': classSelectCategory_ = 1; break;
         case 27:
             secretEasterEgg_ = false;
             menuPhase_ = MenuPhase::NameInput;
@@ -1628,7 +1624,7 @@ void Game::inputHudSelect(int key)
         hudLayout_ = (hudSelection_ == 0) ? HudLayout::Sidebar : HudLayout::Bottom;
         PlayerClass cls;
         if (secretEasterEgg_) {
-            cls = (classSelectCategory_ == 0) ? PlayerClass::Halley : PlayerClass::Nato;
+            cls = PlayerClass::Nato;
         } else {
             static const PlayerClass kNormal[3] = {
                 PlayerClass::Warrior, PlayerClass::Mage, PlayerClass::Ranger };

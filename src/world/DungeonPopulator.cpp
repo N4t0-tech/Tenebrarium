@@ -200,13 +200,6 @@ const std::vector<GearEntry>& DungeonPopulator::allGear()
         {PC::Ranger,  {"Capa de Explorador",  "Se funde con la sombra.",           ItemType::Armor, 85, 1,  5, 1, 2}},
         {PC::Ranger,  {"Cuero de Wyvern",     "Las garras resbalan.",              ItemType::Armor, 180, 1, 7, 1, 3}},
         {PC::Ranger,  {"Manto del Guardabosques","El bosque cuida de los suyos.",  ItemType::Armor, 390, 1, 10, 1, 4}},
-        // ─── Halley ───
-        {PC::Halley,  {"Filo del Equilibrio", "Hoja pulida hasta lo justo: ni un gramo de más, ni un instante de menos.", ItemType::Weapon, 65, 1,  5, 1, 2}},
-        {PC::Halley,  {"Daga Temporal",       "Parece estar donde no está: el golpe llega un latido antes de verla.", ItemType::Weapon, 80, 1,  6, 1, 2}},
-        {PC::Halley,  {"Espada Eterna",       "El tiempo resbala por su filo sin dejar óxido ni mella.", ItemType::Weapon, 170, 2, 9, 1, 3}},
-        {PC::Halley,  {"Guadaña del Juicio",  "No siega trigo: separa lo que aún puede esperar de lo que ya no.", ItemType::Weapon, 380, 2, 14, 1, 4}},
-        {PC::Halley,  {"Manto del Equilibrio","Pesa lo que debe pesar.",           ItemType::Armor, 80, 1,  5, 1, 2}},
-        {PC::Halley,  {"Armadura Eterna",     "El tiempo la consagra.",            ItemType::Armor, 190, 2, 8, 1, 3}},
         // ─── Nato ───
         {PC::Nato,    {"Cetro Estelar",       "Un fragmento de luz caído en la mano: ilumina incluso lo que no quieres ver.", ItemType::Weapon, 80, 1,  6, 1, 2}},
         {PC::Nato,    {"Lanza Celestial",     "Forjada con metal de meteorito: su punta apenas se distingue del resplandor.", ItemType::Weapon, 90, 1,  7, 1, 2}},

@@ -19,12 +19,9 @@
 
 namespace {
 
-constexpr std::array<PlayerClass, 5> kPlayerClasses = {
+constexpr std::array<PlayerClass, 4> kPlayerClasses = {
     PlayerClass::Warrior, PlayerClass::Mage, PlayerClass::Ranger,
-    PlayerClass::Halley, PlayerClass::Nato
-};
-constexpr std::array<const char*, 5> kClassNames = {
-    "Guerrero", "Mago", "Arquera", "Halley", "Nato"
+    PlayerClass::Nato
 };
 constexpr std::array<const char*, 7> kSections = {
     "CLASES", "OBJETOS", "ENEMIGOS", "HABILIDADES", "BESTIARIO", "REGLAS", "BALANCE"
@@ -47,7 +44,15 @@ struct ViewLine {
 
 using View = std::vector<ViewLine>;
 
-const char* className(PlayerClass c) { return kClassNames.at(static_cast<size_t>(c)); }
+const char* className(PlayerClass c) {
+    switch (c) {
+        case PlayerClass::Warrior: return "Guerrero";
+        case PlayerClass::Mage:    return "Mago";
+        case PlayerClass::Ranger:  return "Arquera";
+        case PlayerClass::Nato:    return "Nato";
+    }
+    return "";
+}
 
 const char* enemyTypeName(EnemyType t) {
     switch (t) {
@@ -174,7 +179,7 @@ View buildClasses(const Stats& s, int sel) {
         v.push_back(row(pad(className(cls), 12) + pad(hp, 18) + pad(atk, 14) +
                          pad(def, 14) + pad(mana, 16) + str(cur.getXpToNextLevel())));
     }
-    PlayerClass chosen = kPlayerClasses[std::clamp(sel, 0, 4)];
+    PlayerClass chosen = kPlayerClasses[std::clamp(sel, 0, 3)];
     v.push_back(separator());
     v.push_back(colored("DETALLE: " + std::string(className(chosen)),
                         Renderer::colorForPlayerClass(chosen), CELL_BOLD));

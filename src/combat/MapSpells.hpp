@@ -44,8 +44,6 @@ inline constexpr MapSpellDef kMapSpells[] = {
       MapFxStyle::Lightning, 50, 20, 4, 0,  0 },
     { ArtEffect::LluviaEstelar, "Lluvia estelar",  8, 1, 14.0f, '*', 5, {255, 255, 200, 255},
       MapFxStyle::Lightning, 30, 10, 2, 0,  0 },
-    { ArtEffect::DistorsionTemporal, "Distorsión temporal", 8, 1, 10.0f, 0x25CE, 8, {170, 120, 255, 255},
-      MapFxStyle::Drain,     10,  5, 1, 6,  0 },
 };
 inline constexpr int kMapSpellCount = sizeof(kMapSpells) / sizeof(kMapSpells[0]);
 

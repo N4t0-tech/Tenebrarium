@@ -68,7 +68,6 @@ const char* Renderer::className(const Player& p) {
         case PlayerClass::Warrior:    return "Guerrero";
         case PlayerClass::Mage:       return "Mago";
         case PlayerClass::Ranger:     return "Arquera";
-        case PlayerClass::Halley:     return "Halley";
         case PlayerClass::Nato:       return "Nato";
     }
     return "";
@@ -224,7 +223,6 @@ Color Renderer::colorForPlayerClass(PlayerClass pc) {
         case PlayerClass::Warrior:    return COL_YELLOW;
         case PlayerClass::Mage:       return COL_CYAN;
         case PlayerClass::Ranger:     return COL_GREEN;
-        case PlayerClass::Halley:     return COL_MAGENTA;
         case PlayerClass::Nato:       return COL_RED;
     }
     return COL_YELLOW;
@@ -235,7 +233,6 @@ static const char* portraitForClass(PlayerClass pc) {
         case PlayerClass::Warrior:    return "mini-warrior.xp";
         case PlayerClass::Mage:       return "mini-wizard.xp";
         case PlayerClass::Ranger:     return "mini-ranger.xp";
-        case PlayerClass::Halley:     return "mini-halley.xp";
         case PlayerClass::Nato:       return "mini-nato.xp";
     }
     return "mini-warrior.xp";
@@ -843,8 +840,8 @@ struct ClassInfo {
 };
 
 // Índices 0-2: clases normales (Física, Mágica, Distancia).
-// Índices 3-4: clases secretas (Halley, Nato).
-static const ClassInfo kClasses[5] = {
+// Índice 3: clase secreta (Nato).
+static const ClassInfo kClasses[4] = {
     // Física
     {"GUERRERO", "Física",    "Maestro del combate cuerpo a cuerpo.",
      "warrior.xp", 120,20,8,100, PlayerClass::Warrior, true},
@@ -854,9 +851,7 @@ static const ClassInfo kClasses[5] = {
     // Distancia
     {"ARQUERA",  "Distancia", "Ágil y versátil. Experta en trampas y arco.",
      "ranger.xp",  100,12,5,50,  PlayerClass::Ranger, true},
-    // Secretas
-    {"HALLEY",   "Secreta",   "La balanza que todo lo iguala.",
-     "halley.xp", 130,18,7,170, PlayerClass::Halley},
+    // Secreta
     {"NATO",     "Secreta",   "Forjó el Tenebrarium con sus manos.",
      "nato.xp",   140,22,8,130, PlayerClass::Nato},
 };
@@ -869,33 +864,22 @@ void Renderer::drawClassSelect(TerminalScreen& scr, int category,
     drawCentered(scr, 2, 0, scr.cols(), "Elige tu clase:", COL_WHITE);
 
     if (secretUnlocked) {
-        // ─── Modo clases secretas: retratos lado a lado arriba, ficha abajo ──
+        // ─── Modo clase secreta: retrato arriba, ficha abajo ────────────────
         static constexpr float kPortScale = 1.0f;
         static constexpr int kSrcSize = 60;
         int portW = kSrcSize;
         int portH = kSrcSize / 2;
-
-        int gap = 4;
-        int totalW = portW * 2 + gap;
-        int startX = (scr.cols() - totalW) / 2;
+        int startX = (scr.cols() - portW) / 2;
         int portY = 4;
-        // category reused as 0=Halley 1=Nato in secret mode
-        int secretSel = category;
 
-        auto drawSecretClass = [&](int kIdx, int x, const char* label, bool sel) {
-            Color c = sel ? COL_YELLOW : COL_MAGENTA;
-            drawBorder(scr, x - 1, portY - 1, portW + 2, portH + 2, c);
-            Color tint = sel ? WHITE : Color{100, 100, 100, 255};
-            drawPortrait(scr, x, portY, kClasses[kIdx].portrait, kPortScale, tint);
-            drawCentered(scr, portY + portH, x - 1, portW + 2,
-                         label, c, sel ? CELL_BOLD : 0);
-        };
-        drawSecretClass(3, startX,                "HALLEY", secretSel == 0);
-        drawSecretClass(4, startX + portW + gap,  "NATO",   secretSel == 1);
+        drawBorder(scr, startX - 1, portY - 1, portW + 2, portH + 2, COL_YELLOW);
+        drawPortrait(scr, startX, portY, kClasses[3].portrait, kPortScale, WHITE);
+        drawCentered(scr, portY + portH, startX - 1, portW + 2,
+                     kClasses[3].name, COL_YELLOW, CELL_BOLD);
 
         // Ficha de información
         int cardY = portY + portH + 3;
-        const auto& ci = kClasses[3 + secretSel];
+        const auto& ci = kClasses[3];
         std::string stats = "HP:" + std::to_string(ci.hp) +
                             " ATK:" + std::to_string(ci.atk) +
                             " DEF:" + std::to_string(ci.def) +
@@ -978,9 +962,9 @@ void Renderer::drawClassSelect(TerminalScreen& scr, int category,
     }
 
     drawCentered(scr, scr.rows() - 2, 0, scr.cols(),
-                 secretUnlocked
-                     ? "A/D ◄► navegar  |  ENTER confirmar  |  ESC volver"
-                     : "W/S ▲▼ clase  |  ENTER confirmar  |  ESC volver",
+                  secretUnlocked
+                      ? "ENTER confirmar  |  ESC volver"
+                      : "W/S ▲▼ clase  |  ENTER confirmar  |  ESC volver",
                  COL_GRAY, CELL_DIM);
 }
 

@@ -55,7 +55,6 @@ int Player::baseHp(PlayerClass c) {
         case PlayerClass::Warrior:    return 120;
         case PlayerClass::Mage:       return 100;
         case PlayerClass::Ranger:     return 100;
-        case PlayerClass::Halley:     return 130;
         case PlayerClass::Nato:       return 140;
     }
     return 100;
@@ -66,7 +65,6 @@ int Player::baseAttack(PlayerClass c) {
         case PlayerClass::Warrior:    return 20;
         case PlayerClass::Mage:       return 10;
         case PlayerClass::Ranger:     return 12;
-        case PlayerClass::Halley:     return 18;
         case PlayerClass::Nato:       return 22;
     }
     return 10;
@@ -77,7 +75,6 @@ int Player::baseDefense(PlayerClass c) {
         case PlayerClass::Warrior:    return 8;
         case PlayerClass::Mage:       return 3;
         case PlayerClass::Ranger:     return 5;
-        case PlayerClass::Halley:     return 7;
         case PlayerClass::Nato:       return 8;
     }
     return 5;
@@ -319,7 +316,6 @@ int Player::baseMana(PlayerClass c) {
         case PlayerClass::Warrior:    return 100;
         case PlayerClass::Mage:       return 100;
         case PlayerClass::Ranger:     return 50;
-        case PlayerClass::Halley:     return 170;
         case PlayerClass::Nato:       return 130;
     }
     return 30;

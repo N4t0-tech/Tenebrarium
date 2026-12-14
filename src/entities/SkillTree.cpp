@@ -21,11 +21,6 @@ static const std::vector<SkillChoice> kRangerBase = {
     { ArtEffect::Trampa,       "Trampa",        "Daño retardado [T]",          1, 0 },
     { ArtEffect::Veneno,       "Veneno",        "ATK/3 por turno, 3 turnos",   1, 0 },
 };
-static const std::vector<SkillChoice> kHalleyBase = {
-    { ArtEffect::DistorsionTemporal, "Distorsión Temporal", "Enemigo pierde sus PA [Q]", 2, 20 },
-    { ArtEffect::VinculoEterno,      "Vínculo Eterno",      "Daño y curas 150%",         1, 10 },
-    { ArtEffect::JuicioFinal,        "Juicio Final",        "ATK*2.0, ignora DEF",       3, 30 },
-};
 static const std::vector<SkillChoice> kNatoBase = {
     { ArtEffect::LluviaEstelar,   "Juicio Estelar",   "ATK*1.5 a todos [Q]",   3, 25 },
     { ArtEffect::Creacion,        "Creación",         "Recupera 50% de vida",  1, 20 },
@@ -92,26 +87,6 @@ static const SkillTreeDef kRangerTree = {
     }
 };
 
-static const SkillTreeDef kHalleyTree = {
-    PlayerClass::Halley,
-    {
-        { 5, {
-            { ArtEffect::AbsorbVida,         "Absorber Vida",       "Roba 30% de su vida",       2, 20 },
-        }},
-        { 10, {
-            { ArtEffect::CampoEquilibrio,    "Campo de Equilibrio", "Iguala vuestras vidas",     2, 25 },
-            { ArtEffect::ColapsoDimensional, "Colapso Dimensional", "Daño, -30% ATK/DEF 3t",     2, 25 },
-        }},
-        { 15, {
-            { ArtEffect::DetenerTiempo,      "Detener el Tiempo",   "Todos los enemigos -2 PA",  2, 35 },
-        }},
-        { 20, {
-            { ArtEffect::Paradoja,           "Paradoja",            "Repite gratis la última",   1, 30 },
-            { ArtEffect::Sentencia,          "Sentencia",           "Daño por la vida perdida",  2, 30 },
-        }},
-    }
-};
-
 static const SkillTreeDef kNatoTree = {
     PlayerClass::Nato,
     {
@@ -137,7 +112,6 @@ const SkillTreeDef& getSkillTree(PlayerClass cls) {
         case PlayerClass::Warrior:    return kWarriorTree;
         case PlayerClass::Mage:       return kMageTree;
         case PlayerClass::Ranger:     return kRangerTree;
-        case PlayerClass::Halley:     return kHalleyTree;
         case PlayerClass::Nato:       return kNatoTree;
     }
     return kWarriorTree;
@@ -148,7 +122,6 @@ const std::vector<SkillChoice>& getBaseSkills(PlayerClass cls) {
         case PlayerClass::Warrior:    return kWarriorBase;
         case PlayerClass::Mage:       return kMageBase;
         case PlayerClass::Ranger:     return kRangerBase;
-        case PlayerClass::Halley:     return kHalleyBase;
         case PlayerClass::Nato:       return kNatoBase;
     }
     return kWarriorBase;

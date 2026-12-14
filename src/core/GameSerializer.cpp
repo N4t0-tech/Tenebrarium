@@ -295,6 +295,8 @@ bool GameSerializer::load(Game& g)
         if (cls < 0 || cls > 7) return false;
         cls = kLegacyClass[cls];
     }
+    // El valor 3 pertenecía a una clase retirada: esos guardados ya no son válidos.
+    if (cls != 0 && cls != 1 && cls != 2 && cls != 4) return false;
     PlayerClass playerClass = static_cast<PlayerClass>(cls);
     g.player_ = std::make_unique<Player>(name, playerClass);
     g.player_->level_          = level;
