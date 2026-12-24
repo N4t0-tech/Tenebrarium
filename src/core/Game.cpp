@@ -767,16 +767,10 @@ static constexpr int kPadX = 1;
             const MapViewport& vp = mapViewport_;
             Position pp = village_->map.getPlayerPos();
             float camX = vp.camX, camY = vp.camY;
-            // Mismo tinte que el mapa; cerca de la puerta recuperan la mitad del brillo
+            // Misma paleta que el mapa; cerca de la puerta recuperan la mitad del color
             const DayLight light = dayLight(villageHour_);
             auto shade = [&](Color c, bool near) {
-                auto ch = [](uint8_t v, float mul, float add) {
-                    return std::clamp(v * mul + add, 0.0f, 255.0f);
-                };
-                float k = near ? 0.5f : 0.0f;
-                return Color{ (uint8_t)(ch(c.r, light.mulR, light.addR) * (1 - k) + c.r * k),
-                              (uint8_t)(ch(c.g, light.mulG, light.addG) * (1 - k) + c.g * k),
-                              (uint8_t)(ch(c.b, light.mulB, light.addB) * (1 - k) + c.b * k), c.a };
+                return applyDayPalette(light, c, near ? 0.5f : 0.0f);
             };
             BeginScissorMode(vp.originX, vp.originY, vp.viewW * vp.cellW, vp.viewH * vp.cellH);
             for (const VillageSign& sign : village_->signs) {

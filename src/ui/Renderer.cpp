@@ -282,16 +282,13 @@ void Renderer::drawMap(TerminalScreen& scr, int col, int row,
     float cellAspect = (float)scr.cellH() / scr.cellW();
 
     const float darkness = isVillage ? light.darkness : 0.0f;
-    auto nightTint = [&light, isVillage](Color c) -> Color {
-        if (!isVillage) return c;
-        float gray = 0.30f * c.r + 0.59f * c.g + 0.11f * c.b;
-        auto ch = [&](uint8_t v, float mul, float add) {
-            float d = v + (gray - v) * light.desat;
-            return (uint8_t)std::clamp(d * mul + add, 0.0f, 255.0f);
-        };
-        return { ch(c.r, light.mulR, light.addR), ch(c.g, light.mulG, light.addG),
-                 ch(c.b, light.mulB, light.addB), c.a };
+    auto nightTint = [&light, isVillage](Color c, float lit = 0.0f) -> Color {
+        return isVillage ? applyDayPalette(light, c, lit) : c;
     };
+    if (isVillage) {
+        colDim      = nightTint(colDim);
+        colDimGlyph = nightTint(colDimGlyph);
+    }
 
     // Rellenar todo el viewport con negro frío
     for (int sy = 0; sy < viewH; sy++)
@@ -318,7 +315,8 @@ void Renderer::drawMap(TerminalScreen& scr, int col, int row,
                 float dx = (float)(mx - pp.x), dy = (float)(my - pp.y);
                 float pixelDist = std::sqrt(dx*dx + dy*dy * cellAspect * cellAspect);
                 float baseFactor = std::max(0.45f, 1.0f - (pixelDist / FOV_RADIUS) * 0.55f);
-                float factor = isVillage ? (1.0f - darkness) + darkness * baseFactor : baseFactor;
+                // En el pueblo la noche la pone la paleta: aquí solo un leve viñeteado
+                float factor = isVillage ? 1.0f - darkness * (1.0f - baseFactor) * 0.35f : baseFactor;
 
                 // Luz dinámica de antorchas
                 float torchBoost = 0.0f;
@@ -356,6 +354,7 @@ void Renderer::drawMap(TerminalScreen& scr, int col, int row,
                 }
                 float effectiveTorch = isVillage ? torchBoost * darkness : torchBoost;
                 float f = std::min(1.0f, factor + effectiveTorch * torchIntensity);
+                float lit = std::min(1.0f, effectiveTorch * torchIntensity * 2.0f);
 
                 auto litBg = [&](Color c) -> Color {
                     if (effectiveTorch > 0) {
@@ -373,13 +372,13 @@ void Renderer::drawMap(TerminalScreen& scr, int col, int row,
                     Color g = (tile.glyph == 0x2588)
                         ? Color{tile.fg_r, tile.fg_g, tile.fg_b, 255}
                         : Color{tile.bg_r, tile.bg_g, tile.bg_b, 255};
-                    return litBg(applyFactor(nightTint(g), f));
+                    return litBg(applyFactor(nightTint(g, lit), f));
                 };
 
                 // Jugador (dentro del bloque visible para que reciba torchBoost)
                 if (mx == pp.x && my == pp.y) {
                     Color entBg = isVillage ? villageGround() : litBg(colFloor);
-                    scr.put(dc, dr, '@', applyFactor(playerColor, f), entBg, CELL_BOLD);
+                    scr.put(dc, dr, '@', applyFactor(nightTint(playerColor, lit), f), entBg, CELL_BOLD);
                     continue;
                 }
 
@@ -392,7 +391,7 @@ void Renderer::drawMap(TerminalScreen& scr, int col, int row,
                             if (!hasDeadFallback) { deadFallback = ent; hasDeadFallback = true; }
                             continue;
                         }
-                        Color ec = applyFactor(colorFromPair(ent.colorPair), f);
+                        Color ec = applyFactor(nightTint(colorFromPair(ent.colorPair), lit), f);
                         Color entBg = isVillage ? villageGround() : litBg(colFloor);
                         scr.put(dc, dr, ent.glyph, ec, entBg,
                                 ent.bold ? CELL_BOLD : 0);
@@ -401,7 +400,7 @@ void Renderer::drawMap(TerminalScreen& scr, int col, int row,
                     }
                 }
                 if (!drew && hasDeadFallback) {
-                    Color ec = applyFactor(COL_GRAY, f * 0.85f);
+                    Color ec = applyFactor(nightTint(COL_GRAY, lit), f * 0.85f);
                     Color entBg = isVillage ? villageGround() : litBg(colFloor);
                     scr.put(dc, dr, deadFallback.glyph, ec, entBg,
                             CELL_DIM | CELL_STRIKETHROUGH);
@@ -415,9 +414,9 @@ void Renderer::drawMap(TerminalScreen& scr, int col, int row,
                 }
                 Color tileBg = (tile.type == TileType::Floor || tile.type == TileType::Stairs) ? colFloor : colWall;
                 if (isVillage)
-                    tileBg = applyFactor(nightTint(Color{tile.bg_r, tile.bg_g, tile.bg_b, 255}), f);
+                    tileBg = applyFactor(nightTint(Color{tile.bg_r, tile.bg_g, tile.bg_b, 255}, lit), f);
                 Color tileFg = isVillage
-                    ? nightTint(Color{tile.fg_r, tile.fg_g, tile.fg_b, 255}) : colTile;
+                    ? nightTint(Color{tile.fg_r, tile.fg_g, tile.fg_b, 255}, lit) : colTile;
                 if (isVillage && effectiveTorch > 0) {
                     float w = std::min(1.0f, effectiveTorch * torchIntensity * 0.4f);
                     tileFg = { (uint8_t)(tileFg.r * (1-w) + COL_TORCH.r * w),
@@ -430,11 +429,8 @@ void Renderer::drawMap(TerminalScreen& scr, int col, int row,
                 bool drewAlwaysVisible = false;
                 for (const auto& ent : entities) {
                     if (ent.alwaysVisible && ent.pos.x == mx && ent.pos.y == my) {
-                        Color ec = ent.dead
-                            ? Color{COL_GRAY.r / 2, COL_GRAY.g / 2, COL_GRAY.b / 2, COL_GRAY.a}
-                            : Color{(uint8_t)(colorFromPair(ent.colorPair).r / 2),
-                                    (uint8_t)(colorFromPair(ent.colorPair).g / 2),
-                                    (uint8_t)(colorFromPair(ent.colorPair).b / 2), 255};
+                        Color ec = TerminalScreen::dimColor(nightTint(
+                            ent.dead ? COL_GRAY : colorFromPair(ent.colorPair)));
                         scr.put(dc, dr, ent.glyph, ec, colDim, ent.dead ? (CELL_DIM | CELL_STRIKETHROUGH) : (ent.bold ? CELL_BOLD : 0));
                         drewAlwaysVisible = true;
                         break;
