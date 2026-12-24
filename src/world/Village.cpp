@@ -238,7 +238,7 @@ void decorate(VillageLayout& v)
             } else if (outside[i] && t.glyph != 0x2193) {
                 if (isPlaza(x, y)) {
                     Rgb bg = (x + y) % 2 ? Rgb{72, 68, 60} : Rgb{66, 62, 55};
-                    paint(t, rnd(x, y, 9) < 0.5f ? 0x2591 : U' ', lighten(bg, 12), bg);
+                    paint(t, U' ', lighten(bg, 12), bg);
                 } else if (path[i]) {
                     Rgb bg = mix({82, 64, 40}, {70, 54, 34}, rnd(x, y, 10));
                     paint(t, rnd(x, y, 11) < 0.7f ? U' ' : U'.', lighten(bg, 22), bg);
