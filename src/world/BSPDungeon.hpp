@@ -48,7 +48,9 @@ private:
     Point carveNode(Node& node, Map& map);
     void carveRoom(const Room& room, Map& map);
     void carveCorridor(int x1, int y1, int x2, int y2, Map& map);
+    void addLoops(Map& map, int maxLoops = 3);
     void thinCorridors(Map& map);
+    void removeDuplicateCorridors(Map& map);
 
     int randInt(int lo, int hi); // inclusive
 };

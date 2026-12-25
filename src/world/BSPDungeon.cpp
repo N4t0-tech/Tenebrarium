@@ -7,9 +7,13 @@
 //      corredor en L (horizontal→vertical o vertical→horizontal al azar).
 //   3. carveNode() retorna un punto (centro de sala) para que el padre pueda
 //      conectar los dos subárboles.
+//   4. addLoops(): une salas cercanas cuyo camino real da mucho rodeo.
+//   5. removeDuplicateCorridors(): deja un solo pasillo recto entre dos salas.
 
 #include "BSPDungeon.hpp"
 #include <algorithm>
+#include <cstdlib>
+#include <utility>
 
 BSPDungeon::BSPDungeon(int mapWidth, int mapHeight, int minRoomSize, int maxDepth)
     : mapWidth_(mapWidth), mapHeight_(mapHeight),
@@ -27,7 +31,9 @@ void BSPDungeon::generate(Map& map, unsigned int seed) {
 
     auto root = buildTree(1, 1, map.width() - 2, map.height() - 2, 0);
     carveNode(*root, map);
+    addLoops(map);
     thinCorridors(map);
+    removeDuplicateCorridors(map);
 }
 
 // ─── Tree construction ───────────────────────────────────────────────────────
@@ -139,6 +145,52 @@ void BSPDungeon::carveCorridor(int x1, int y1, int x2, int y2, Map& map) {
     }
 }
 
+// ─── Loops ───────────────────────────────────────────────────────────────────
+
+// Walking distance from (sx, sy) to every tile over Floor; -1 = unreachable.
+static std::vector<int> walkDistances(const Map& map, int sx, int sy) {
+    int w = map.width(), h = map.height();
+    std::vector<int> dist(w * h, -1);
+    std::vector<Position> queue{{sx, sy}};
+    dist[sy * w + sx] = 0;
+    for (size_t i = 0; i < queue.size(); i++) {
+        Position p = queue[i];
+        for (auto [dx, dy] : {std::pair{-1,0},{1,0},{0,-1},{0,1}}) {
+            int nx = p.x + dx, ny = p.y + dy;
+            if (nx < 0 || nx >= w || ny < 0 || ny >= h) continue;
+            if (dist[ny * w + nx] != -1 || map.at(nx, ny).type != TileType::Floor) continue;
+            dist[ny * w + nx] = dist[p.y * w + p.x] + 1;
+            queue.push_back({nx, ny});
+        }
+    }
+    return dist;
+}
+
+void BSPDungeon::addLoops(Map& map, int maxLoops) {
+    constexpr int kMaxLoopDistance = 25;
+    constexpr int kMinDetour = 2;
+
+    for (int loop = 0; loop < maxLoops; loop++) {
+        std::vector<std::pair<Room, Room>> candidates;
+        for (size_t i = 0; i < rooms_.size(); i++) {
+            const Room& a = rooms_[i];
+            auto dist = walkDistances(map, a.centerX(), a.centerY());
+            for (size_t j = i + 1; j < rooms_.size(); j++) {
+                const Room& b = rooms_[j];
+                int manhattan = std::abs(a.centerX() - b.centerX()) +
+                                std::abs(a.centerY() - b.centerY());
+                if (manhattan <= kMaxLoopDistance &&
+                    dist[b.centerY() * map.width() + b.centerX()] >= kMinDetour * manhattan)
+                    candidates.push_back({a, b});
+            }
+        }
+        if (candidates.empty()) return;
+
+        const auto& [a, b] = candidates[randInt(0, static_cast<int>(candidates.size()) - 1)];
+        carveCorridor(a.centerX(), a.centerY(), b.centerX(), b.centerY(), map);
+    }
+}
+
 // ─── Corridor thinning ────────────────────────────────────────────────────────
 
 static int floorNeighbors(Map& map, int x, int y) {
@@ -148,6 +200,13 @@ static int floorNeighbors(Map& map, int x, int y) {
     if (map.at(x, y - 1).type == TileType::Floor) n++;
     if (map.at(x, y + 1).type == TileType::Floor) n++;
     return n;
+}
+
+// True if filling (x, y) keeps its Floor neighbor at (x+dx, y+dy) connected
+// through the parallel tile (px, py).
+static bool staysConnected(const Map& map, int x, int y, int px, int py, int dx, int dy) {
+    return map.at(x + dx, y + dy).type != TileType::Floor ||
+           map.at(px + dx, py + dy).type == TileType::Floor;
 }
 
 void BSPDungeon::thinCorridors(Map& map) {
@@ -185,7 +244,9 @@ void BSPDungeon::thinCorridors(Map& map) {
             if (map.at(x, y).type != TileType::Floor) continue;
             if (map.at(x, y + 1).type != TileType::Floor) continue;
             if (map.at(x, y - 1).type == TileType::Wall &&
-                map.at(x, y + 2).type == TileType::Wall)
+                map.at(x, y + 2).type == TileType::Wall &&
+                staysConnected(map, x, y + 1, x, y, -1, 0) &&
+                staysConnected(map, x, y + 1, x, y, 1, 0))
                 map.at(x, y + 1) = { TileType::Wall, '#', false, false };
         }
     }
@@ -196,8 +257,70 @@ void BSPDungeon::thinCorridors(Map& map) {
             if (map.at(x, y).type != TileType::Floor) continue;
             if (map.at(x + 1, y).type != TileType::Floor) continue;
             if (map.at(x - 1, y).type == TileType::Wall &&
-                map.at(x + 2, y).type == TileType::Wall)
+                map.at(x + 2, y).type == TileType::Wall &&
+                staysConnected(map, x + 1, y, x, y, 0, -1) &&
+                staysConnected(map, x + 1, y, x, y, 0, 1))
                 map.at(x + 1, y) = { TileType::Wall, '#', false, false };
+        }
+    }
+}
+
+// ─── Duplicate corridors ─────────────────────────────────────────────────────
+
+// Two rooms joined by several straight corridors keep only one. The others lose
+// their longest stretch without branches, so whatever hangs from them stays
+// attached to one of the two rooms.
+void BSPDungeon::removeDuplicateCorridors(Map& map) {
+    int w = map.width();
+    std::vector<bool> isRoom(w * map.height(), false);
+    for (auto& r : rooms_)
+        for (int y = r.y; y < r.y + r.h; y++)
+            for (int x = r.x; x < r.x + r.w; x++)
+                isRoom[y * w + x] = true;
+
+    for (bool horizontal : {true, false}) {
+        // "along" follows the corridor, "across" is perpendicular to it
+        auto tile = [&](int along, int across) -> Tile& {
+            return horizontal ? map.at(along, across) : map.at(across, along);
+        };
+        auto isCorridor = [&](int along, int across) {
+            int i = horizontal ? across * w + along : along * w + across;
+            return !isRoom[i] && tile(along, across).type == TileType::Floor;
+        };
+
+        for (auto& a : rooms_) {
+            for (auto& b : rooms_) {
+                int from = horizontal ? a.x + a.w : a.y + a.h;
+                int to   = horizontal ? b.x : b.y;
+                if (from >= to) continue;
+                int lo = horizontal ? std::max(a.y, b.y) : std::max(a.x, b.x);
+                int hi = horizontal ? std::min(a.y + a.h, b.y + b.h) : std::min(a.x + a.w, b.x + b.w);
+
+                std::vector<int> lanes;
+                bool previousOpen = false;
+                for (int c = lo; c < hi; c++) {
+                    bool open = true;
+                    for (int i = from; i < to && open; i++) open = isCorridor(i, c);
+                    if (open && !previousOpen) lanes.push_back(c);
+                    previousOpen = open;
+                }
+
+                int remaining = static_cast<int>(lanes.size());
+                for (int c : lanes) {
+                    if (remaining <= 1) break;
+                    int best = 0, bestStart = from, run = 0;
+                    for (int i = from; i < to; i++) {
+                        bool walled = tile(i, c - 1).type == TileType::Wall &&
+                                      tile(i, c + 1).type == TileType::Wall;
+                        run = walled ? run + 1 : 0;
+                        if (run > best) { best = run; bestStart = i - run + 1; }
+                    }
+                    if (best == 0) continue;
+                    for (int i = bestStart; i < bestStart + best; i++)
+                        tile(i, c) = { TileType::Wall, '#', false, false };
+                    remaining--;
+                }
+            }
         }
     }
 }
