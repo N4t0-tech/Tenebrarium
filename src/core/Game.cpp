@@ -504,7 +504,25 @@ static constexpr int kPadX = 1;
         }
         updateCamera(GetFrameTime());
 
-        TerminalScreen scr(cols, rows, cellW, cellH, font, getFontItalic(fontSize), fontSize,
+        // Combate y configuración usan una cuadrícula entera con la letra ampliada. El resto
+        // sigue con fontSize para que las scanlines del CRT no cambien entre pantallas.
+        int uiFontSize = fontSize, uiCellW = cellW, uiCellH = cellH;
+        int uiCols = cols, uiRows = rows, uiOffX = offX, uiOffY = offY;
+        GameState uiState = state_.load();
+        if (uiState == GameState::Combat ||
+            (uiState == GameState::MainMenu && menuPhase_ == MenuPhase::Settings)) {
+            uiFontSize = largeFontSize;
+            Vector2 uiGs = MeasureTextEx(getFont(uiFontSize), "M", (float)uiFontSize, 0);
+            uiCellW = static_cast<int>(uiGs.x);
+            uiCellH = static_cast<int>(uiGs.y);
+            uiCols  = std::max(1, screenW / uiCellW - 2 * kPadX);
+            uiRows  = std::max(1, screenH / uiCellH - 2 * kPadY);
+            uiOffX  = (screenW - uiCols * uiCellW) / 2;
+            uiOffY  = (screenH - uiRows * uiCellH) / 2;
+        }
+
+        TerminalScreen scr(uiCols, uiRows, uiCellW, uiCellH, getFont(uiFontSize),
+                           getFontItalic(uiFontSize), uiFontSize,
                            getFont(largeFontSize), largeFontSize);
         scr.clear();
         render(scr);
@@ -515,7 +533,7 @@ static constexpr int kPadX = 1;
         // El overlay de zoom se dibuja sobre la textura offscreen antes de cerrarla.
         BeginTextureMode(renderTarget);
         ClearBackground(BLACK);
-        scr.render(offX, offY);
+        scr.render(uiOffX, uiOffY);
 
         // Menu del título (Raylib directo)
         if (state_.load() == GameState::MainMenu && menuPhase_ == MenuPhase::Title) {
