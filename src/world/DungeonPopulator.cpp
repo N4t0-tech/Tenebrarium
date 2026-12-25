@@ -448,7 +448,7 @@ DungeonPopulator::Result DungeonPopulator::populate(
     taken.push_back({rooms[0].centerX(), rooms[0].centerY()});
 
     if (n >= 3) {
-        result.lockedDoorPos    = pickPos(rooms[n - 2], taken, rng);
+        result.lockedDoorPos    = pickPos(rooms[n - 1], taken, rng);
         result.lockedDoorExists = true;
         result.stairsPos        = result.lockedDoorPos;
     } else {
@@ -517,7 +517,7 @@ DungeonPopulator::Result DungeonPopulator::populate(
 
     // Boss every 5 floors
     if (depth % 5 == 0 && depth > 0 && n >= 3)
-        result.enemies.push_back({pickPos(rooms[n - 2], taken, rng), pickPos(rooms[n - 2], taken, rng),
+        result.enemies.push_back({pickPos(rooms[n - 1], taken, rng), pickPos(rooms[n - 1], taken, rng),
                                   bossTypeForFloor(depth), true, true});
 
     // Torches — decoración en salas (no en spawn)
