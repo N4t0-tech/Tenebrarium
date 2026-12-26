@@ -2072,13 +2072,13 @@ void Renderer::drawGameOver(TerminalScreen& scr, bool victory) {
 // ─── drawQuitDialog ───────────────────────────────────────────────────────────
 
 void Renderer::drawQuitDialog(TerminalScreen& scr, int selection) {
-    const char* opts[] = { "Menú Principal", "Salir al escritorio" };
+    const char* opts[] = { "Menú Principal", "Configuración", "Salir al escritorio" };
     std::vector<BoxLine> lines = {
         { "Salir del juego",    COL_WHITE, CELL_BOLD, false, true },
         { "¿Qué deseas hacer?", COL_GRAY,  CELL_DIM,  false, true },
         {},
     };
-    for (int i = 0; i < 2; i++) {
+    for (int i = 0; i < 3; i++) {
         bool sel = (i == selection);
         lines.push_back({ std::string("  ") + opts[i] + "  ",
                           sel ? COL_YELLOW : COL_WHITE,

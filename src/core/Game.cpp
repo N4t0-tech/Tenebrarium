@@ -54,6 +54,9 @@ static void menuSfx(GameState st, MenuPhase phase, bool villageMenuOpen, int key
         if (phase == MenuPhase::NameInput) return;   // inputNameInput pone su propio sonido
         if (phase == MenuPhase::Settings && (key == 'a' || key == 'd')) return;
         break;
+    case GameState::QuitDialog:
+        if (phase == MenuPhase::Settings && (key == 'a' || key == 'd')) return;
+        break;
     default:
         break;
     }
@@ -510,7 +513,8 @@ static constexpr int kPadX = 1;
         int uiCols = cols, uiRows = rows, uiOffX = offX, uiOffY = offY;
         GameState uiState = state_.load();
         if (uiState == GameState::Combat ||
-            (uiState == GameState::MainMenu && menuPhase_ == MenuPhase::Settings)) {
+            ((uiState == GameState::MainMenu || uiState == GameState::QuitDialog) &&
+             menuPhase_ == MenuPhase::Settings)) {
             uiFontSize = largeFontSize;
             Vector2 uiGs = MeasureTextEx(getFont(uiFontSize), "M", (float)uiFontSize, 0);
             uiCellW = static_cast<int>(uiGs.x);
@@ -1573,13 +1577,13 @@ void Game::inputSettings(int key)
             Sfx::setVolume(Sfx::volume() >= 100 ? 0 : Sfx::volume() + 10);
             saveSettings();
         } else {
-            menuSelection_ = 0;
+            menuSelection_ = (state_.load() == GameState::QuitDialog) ? 1 : 0;
             settingsSelection_ = 0;
             menuPhase_ = MenuPhase::Title;
         }
         break;
     case 27:
-        menuSelection_ = 0;
+        menuSelection_ = (state_.load() == GameState::QuitDialog) ? 1 : 0;
         settingsSelection_ = 0;
         menuPhase_ = MenuPhase::Title;
         break;
@@ -1588,19 +1592,25 @@ void Game::inputSettings(int key)
 
 void Game::inputQuitDialog(int key)
 {
+    if (menuPhase_ == MenuPhase::Settings) {
+        inputSettings(key);
+        return;
+    }
     switch (key)
     {
     case 'w':
     case 'a':
-        menuSelection_ = (menuSelection_ - 1 + 2) % 2;
+        menuSelection_ = (menuSelection_ - 1 + 3) % 3;
         break;
     case 's':
     case 'd':
-        menuSelection_ = (menuSelection_ + 1) % 2;
+        menuSelection_ = (menuSelection_ + 1) % 3;
         break;
     case '\n':
         if (menuSelection_ == 0)
             setState(GameState::MainMenu);
+        else if (menuSelection_ == 1)
+            menuPhase_ = MenuPhase::Settings;
         else
             quitRequested_ = true;
         break;
@@ -1979,7 +1989,11 @@ void Game::render(TerminalScreen &scr)
         Renderer::drawGameOver(scr, victory_);
         break;
     case GameState::QuitDialog:
-        Renderer::drawQuitDialog(scr, menuSelection_);
+        if (menuPhase_ == MenuPhase::Settings)
+            Renderer::drawSettings(scr, settingsSelection_, hudLayout_, mapZoom_, crtMode_,
+                                   crtProfile_, arrowMovement_, Sfx::volume());
+        else
+            Renderer::drawQuitDialog(scr, menuSelection_);
         break;
     case GameState::SkillTree:
         if (player_)
