@@ -1769,8 +1769,10 @@ void Game::update()
     updateProjectiles();
     resolveTrapTriggers();
     updateManaRegen();
-    if (state_.load() == GameState::Village)
+    if (state_.load() == GameState::Village) {
         villageHour_ = advanceHour(villageHour_, GetFrameTime() * 24.0f / kDayLengthSeconds);
+        if (village_) updateSea(*village_, GetFrameTime());
+    }
     checkQuestProgress();
 
     if (player_) {

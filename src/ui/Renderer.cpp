@@ -290,10 +290,13 @@ void Renderer::drawMap(TerminalScreen& scr, int col, int row,
         colDimGlyph = nightTint(colDimGlyph);
     }
 
-    // Rellenar todo el viewport con negro frío
+    // Rellenar todo el viewport con negro frío. En el pueblo, con la paleta de la hora
+    // y el viñeteado máximo, para que el mar se funda sin dejar ver el borde del mapa
+    const Color voidBg = isVillage
+        ? applyFactor(nightTint(COL_COLD_BG), 1.0f - darkness * 0.55f * 0.35f) : COL_COLD_BG;
     for (int sy = 0; sy < viewH; sy++)
         for (int sx = 0; sx < viewW; sx++)
-            scr.put(col + sx, row + sy, ' ', COL_BLACK, COL_COLD_BG, 0);
+            scr.put(col + sx, row + sy, ' ', COL_BLACK, voidBg, 0);
 
     for (int sy = 0; sy < viewH; sy++) {
         for (int sx = 0; sx < viewW; sx++) {

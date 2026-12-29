@@ -1,4 +1,5 @@
 #include "Village.hpp"
+#include "Island.hpp"
 #include "ui/XpLoader.hpp"
 #include <raylib.h>
 #include <algorithm>
@@ -314,7 +315,51 @@ void decorate(VillageLayout& v)
     }
 }
 
+// Coloca la aldea ya decorada en el centro de una isla. La colisión del mar es
+// fija (terreno bajo el nivel 0): las olas nunca cambian por dónde se camina.
+void addIsland(VillageLayout& v)
+{
+    using namespace island;
+    Map m(kSize, kSize);
+    v.ground = heights();
+    for (int y = 0; y < kSize; y++) {
+        for (int x = 0; x < kSize; x++) {
+            Tile& t = m.at(x, y);
+            const int ax = x - kPadX, ay = y - kPadY;  // casilla del arte
+            if (x >= kIn0 && x <= kIn1 && y >= kIn0 && y <= kIn1) {
+                t = v.map.at(ax, ay);
+                continue;
+            }
+            t.type = v.ground[y * kSize + x] < 0.0f ? TileType::Wall : TileType::Floor;
+            t.explored = t.visible = true;
+            if (coastDist(x, y) <= 0.0f) paintGrass(t, ax, ay);
+            else v.coast.push_back({x, y});
+        }
+    }
+    v.map = std::move(m);
+
+    auto shift = [](Position& p) { p.x += kPadX; p.y += kPadY; };
+    for (Position* p : { &v.spawn, &v.shop, &v.forge, &v.training, &v.stairsDown }) shift(*p);
+    for (Position& p : v.lanterns) shift(p);
+    for (VillageSign& s : v.signs) { shift(s.pos); shift(s.door); }
+
+    v.water.init(kSize, kSize, v.ground);
+    updateSea(v, 0.0f);
+}
+
 } // namespace
+
+void updateSea(VillageLayout& v, float dt)
+{
+    if (v.coast.empty()) return;
+    v.water.update(dt);
+    const float t = static_cast<float>(GetTime());
+    for (Position p : v.coast) {
+        island::Cell c = island::cell(v.water, v.ground[p.y * island::kSize + p.x], p.x, p.y, t);
+        paint(v.map.at(p.x, p.y), static_cast<char32_t>(c.glyph),
+              { c.fg.r, c.fg.g, c.fg.b }, { c.bg.r, c.bg.g, c.bg.b });
+    }
+}
 
 int forgeCost(const Item& item, int incursions)
 {
@@ -430,6 +475,18 @@ VillageLayout buildVillage()
     }), v.lanterns.end());
 
     decorate(v);
+
+    // La isla está hecha a la medida del arte: marco en columnas 8-50 y filas 9-51 de 60x60
+    auto framed = [&] {
+        if (w != 60 || h != 60) return false;
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+                if ((x < 8 || y < 9 || x > 50 || y > 51) && layer->cells[y * w + x].glyph != U' ') return false;
+        return true;
+    };
+    if (framed()) addIsland(v);
+    else TraceLog(LOG_WARNING, "Aldea: el arte no tiene el marco esperado, sin isla");
+
     v.map.setPlayerPos(v.spawn.x, v.spawn.y);
     return v;
 }

@@ -5,6 +5,7 @@
 // Todas las casillas se marcan exploradas: en el hub no hay niebla de guerra.
 
 #include "Map.hpp"
+#include "Water.hpp"
 #include "inventory/Item.hpp"
 #include <string>
 #include <vector>
@@ -32,10 +33,16 @@ struct VillageLayout {
     Position stairsDown{0, 0};   // casilla que inicia una nueva incursión
     std::vector<Position> lanterns;    // farolas decorativas (luz cálida)
     std::vector<VillageSign> signs;    // carteles de los edificios
+    Water    water;                    // solo visual; vacío si no hay isla. No se guarda
+    std::vector<float> ground;         // alturas de la isla
+    std::vector<Position> coast;       // casillas de arena y mar que se repintan; vacío sin isla
 };
 
 // Si assets/maps/aldea.xp falta o está corrupto, construye una plaza de respaldo.
 VillageLayout buildVillage();
+
+// Avanza el oleaje y repinta la costa. Solo desde el hilo principal.
+void updateSea(VillageLayout& v, float dt);
 
 // Costes de la forja y el entrenamiento. Única fuente de verdad para lo que se
 // muestra y lo que se cobra. Antes de la primera incursión cuenta como la 1.

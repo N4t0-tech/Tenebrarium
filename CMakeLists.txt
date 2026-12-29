@@ -73,6 +73,16 @@ add_executable(stats tools/stats.cpp)
 target_link_libraries(stats PRIVATE game_core)
 target_compile_options(stats PRIVATE -Wall -Wextra)
 
+# La simulación se optimiza también en Debug: sin optimizar cuesta ~5 ms por frame
+set_source_files_properties(src/world/Water.cpp PROPERTIES COMPILE_OPTIONS "-O2")
+
+# Ejemplo y comprobación del agua: solo Raylib y Water, sin el resto del juego
+add_executable(water_demo tools/water_demo.cpp src/world/Water.cpp)
+target_include_directories(water_demo PRIVATE src)
+target_compile_definitions(water_demo PRIVATE ASSETS_DIR="${CMAKE_SOURCE_DIR}/assets/")
+target_link_libraries(water_demo PRIVATE raylib)
+target_compile_options(water_demo PRIVATE -Wall -Wextra)
+
 add_custom_target(game_version
     COMMAND ${CMAKE_COMMAND}
         -DSOURCE_DIR=${CMAKE_SOURCE_DIR}
