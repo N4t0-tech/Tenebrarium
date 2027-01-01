@@ -39,7 +39,7 @@ RPG de mazmorras por turnos con estética TUI, ejecutable como aplicación nativ
 
 Descarga el ejecutable desde la [página de releases](../../releases/latest):
 
-- **Linux** → `tenebrarium-linux.tar.gz` — extrae y ejecuta `./tenebrarium`
+- **Linux** → `tenebrarium-linux.zip` — extrae y ejecuta `./tenebrarium`
 - **Windows** → `tenebrarium-windows.zip` — extrae y ejecuta `tenebrarium.exe`
 
 > **Nota Windows:** requiere OpenGL 3.3. En VMs sin soporte, coloca `opengl32.dll` de [Mesa3D](https://fdossena.com/?p=mesa/index.frag) junto al `.exe`.
@@ -87,6 +87,7 @@ En la aldea basta con caminar hasta la tienda, la forja o la sala de entrenamien
 
 | Tecla | Acción | Coste |
 | --- | --- | --- |
+| `W A S D` + `Enter` | Elegir acción y confirmar | — |
 | `1` | Atacar | 1 PA |
 | `2` | Ataque Fuerte | 2 PA |
 | `3` | Habilidades (luego `1`–`3` o `Enter`) | variable |

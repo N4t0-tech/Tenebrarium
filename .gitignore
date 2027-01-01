@@ -8,5 +8,6 @@ CLAUDE.md
 AGENTS.md
 .directory
 *.png
+!assets/fonts/*.png
 *.xlsx
 .claude/
